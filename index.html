@@ -1,0 +1,2814 @@
+<!DOCTYPE html>
+<html lang="en" class="scroll-smooth">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SkillFolio — Personal Portfolio &amp; SaaS Creator Platform</title>
+  <!-- Google Fonts: Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif']
+          }
+        }
+      }
+    };
+  </script>
+  <!-- Lucide Icons CDN -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+</head>
+<body class="bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 font-sans antialiased transition-colors duration-300">
+
+  <!-- Toast Notification Container -->
+  <div id="toast-container" class="fixed bottom-5 right-5 z-50 max-w-sm space-y-2 pointer-events-none"></div>
+
+  <!-- Unpublished Draft Banner (Injected dynamically when applicable) -->
+  <div id="draft-banner" class="hidden bg-amber-500/15 border-b border-amber-500/30 px-4 py-2 text-center text-xs sm:text-sm font-medium text-amber-700 dark:text-amber-300"></div>
+
+  <!-- Sticky Top Navigation Bar -->
+  <header class="sticky top-0 z-40 border-b border-slate-200/80 dark:border-slate-800 bg-white/85 dark:bg-slate-950/85 backdrop-blur-xl transition-colors">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
+      <!-- Brand Logo -->
+      <button onclick="navigateTo('home')" class="flex items-center gap-2.5 text-left group focus:outline-none">
+        <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-slate-900 via-indigo-700 to-purple-600 flex items-center justify-center text-white shadow-md group-hover:scale-105 transition-transform">
+          <i data-lucide="sparkles" class="w-5 h-5"></i>
+        </div>
+        <div>
+          <span class="font-extrabold tracking-tight text-lg bg-gradient-to-r from-indigo-600 to-purple-600 dark:from-indigo-400 dark:to-purple-400 bg-clip-text text-transparent">
+            SkillFolio
+          </span>
+          <span id="nav-owner-badge" class="hidden sm:inline-block ml-2 text-xs px-2.5 py-0.5 rounded-full font-medium bg-indigo-50 text-indigo-700 dark:bg-slate-800 dark:text-slate-300">
+            Studio
+          </span>
+        </div>
+      </button>
+
+      <!-- Desktop Public Links -->
+      <nav id="desktop-nav" class="hidden lg:flex items-center gap-1"></nav>
+
+      <!-- Right Action Controls -->
+      <div class="flex items-center gap-2">
+        <!-- Theme Toggle -->
+        <button
+          onclick="toggleTheme()"
+          class="p-2.5 rounded-xl border bg-slate-100 border-slate-200 text-slate-700 hover:bg-slate-200 dark:bg-slate-900 dark:border-slate-800 dark:text-amber-400 dark:hover:bg-slate-800 transition-colors"
+          aria-label="Toggle color theme"
+          title="Toggle Light/Dark Mode"
+        >
+          <i id="theme-icon" data-lucide="moon" class="w-4 h-4"></i>
+        </button>
+
+        <!-- Auth / Dashboard Buttons -->
+        <div id="nav-auth-controls" class="flex items-center gap-2"></div>
+
+        <!-- Mobile Menu Toggle -->
+        <button
+          onclick="toggleMobileMenu()"
+          class="lg:hidden p-2.5 rounded-xl border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-200"
+          aria-label="Toggle Menu"
+        >
+          <i id="mobile-menu-icon" data-lucide="menu" class="w-5 h-5"></i>
+        </button>
+      </div>
+    </div>
+
+    <!-- Mobile Navigation Drawer -->
+    <div id="mobile-nav" class="hidden lg:hidden border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 px-4 py-4 space-y-1.5"></div>
+  </header>
+
+  <!-- Dynamic Main View Container -->
+  <main id="app-root" class="min-h-[75vh]"></main>
+
+  <!-- Project Case-Study Details Modal -->
+  <div id="project-modal" class="hidden fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-4">
+    <div id="project-modal-content" class="max-w-2xl w-full rounded-3xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-2xl overflow-hidden"></div>
+  </div>
+
+  <!-- Professional Footer -->
+  <footer id="app-footer" class="mt-20 border-t border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-950"></footer>
+
+  <!-- Application Logic & Persistent Storage Engine -->
+  <script>
+    // =========================================================================
+    // 1. STORAGE KEYS, CONSTANTS & SEED DATABASE
+    // =========================================================================
+    const STORAGE_KEY = 'skillfolio_html_db_v1';
+    const SESSION_KEY = 'skillfolio_html_session_v1';
+    const THEME_KEY = 'skillfolio_html_theme_v1';
+
+    const SKILL_CATEGORIES = [
+      'Technical Skills',
+      'Programming Languages',
+      'Design Tools',
+      'Communication Skills',
+      'Professional Skills'
+    ];
+
+    const PROJECT_CATEGORIES = [
+      'All',
+      'Full-Stack Web',
+      'Web Application',
+      'UI/UX Design',
+      'Open Source',
+      'Mobile App'
+    ];
+
+    const EXPERIENCE_TYPES = ['Internship', 'Freelance', 'Volunteer', 'Full-Time'];
+
+    // Deterministic password hash simulation
+    function hashPassword(plain) {
+      let hash = 0;
+      const salted = `sf_salt_${plain}_2026`;
+      for (let i = 0; i < salted.length; i++) {
+        const chr = salted.charCodeAt(i);
+        hash = (hash << 5) - hash + chr;
+        hash |= 0;
+      }
+      return `bcrypt$2b$10$${Math.abs(hash).toString(16).padStart(16, '0')}`;
+    }
+
+    // HTML Sanitizer helper to prevent XSS in user-submitted text
+    function escapeHtml(str) {
+      if (str === null || str === undefined) return '';
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#039;');
+    }
+
+    function createSeedDatabase() {
+      const demoUserId = 'usr_demo_001';
+      return {
+        users: [
+          {
+            id: demoUserId,
+            name: 'Aarav Mehta',
+            email: 'aarav@skillfolio.dev',
+            passwordHash: hashPassword('Demo@1234'),
+            resetToken: null,
+            createdAt: '2026-01-15T10:00:00.000Z'
+          }
+        ],
+        profiles: {
+          [demoUserId]: {
+            userId: demoUserId,
+            fullName: 'Aarav Mehta',
+            headline: 'Full-Stack Developer & UI/UX Designer | CS Undergraduate',
+            shortIntro:
+              'I design and engineer fast, accessible, human-centered web applications. Passionate about React, Node.js, cloud architecture, and helping startups launch polished digital products.',
+            aboutStory:
+              'I am a final-year Computer Science student and freelance full-stack developer passionate about bridging thoughtful UI/UX design with scalable backend engineering. Over the past three years, I have built web platforms for student communities, SaaS startups, and local businesses, focusing on clean architecture, crisp typography, and measurable performance.',
+            careerGoals:
+              'Seeking Software Engineering or Product Engineering internships and full-time roles where I can contribute to user-facing web platforms, design systems, and distributed APIs.',
+            interests: ['Design Systems', 'Full-Stack SaaS', 'Open Source', 'Developer Tooling', 'AI Interfaces'],
+            location: 'Bengaluru, India (Open to Remote)',
+            email: 'aarav@skillfolio.dev',
+            phone: '+91 98765 43210',
+            availability: 'Available for Internships & Freelance',
+            avatarUrl: '',
+            isPublished: true,
+            slug: 'aarav-mehta',
+            socialLinks: {
+              github: 'https://github.com',
+              linkedin: 'https://linkedin.com',
+              twitter: 'https://twitter.com',
+              website: 'https://skillfolio.dev'
+            },
+            resume: {
+              summary:
+                'Results-driven Computer Science undergraduate and freelance full-stack engineer with hands-on experience building React, Node.js, and MongoDB applications. Proven ability to deliver responsive interfaces, secure REST APIs, and production deployments.',
+              customPdfName: '',
+              customPdfDataUrl: '',
+              updatedAt: '2026-11-20T14:30:00.000Z'
+            }
+          }
+        },
+        projects: [
+          {
+            id: 'prj_101',
+            userId: demoUserId,
+            title: 'PulseBoard Analytics SaaS',
+            category: 'Full-Stack Web',
+            description:
+              'A real-time product analytics and user funnel dashboard built for early-stage SaaS founders with custom event ingestion, cohort retention charts, and team role permissions.',
+            technologies: ['HTML5', 'Node.js', 'Express', 'MongoDB', 'Tailwind CSS'],
+            githubUrl: 'https://github.com',
+            liveUrl: 'https://example.com',
+            featured: true,
+            thumbnailUrl: '',
+            accentGradient: 'from-indigo-900 via-blue-800 to-purple-800',
+            createdAt: '2026-09-10T09:00:00.000Z'
+          },
+          {
+            id: 'prj_102',
+            userId: demoUserId,
+            title: 'CampusConnect Event & Club Hub',
+            category: 'Web Application',
+            description:
+              'Unified university portal enabling 4,500+ students to discover hackathons, RSVP to workshops, and track volunteer hours with QR ticket check-ins.',
+            technologies: ['JavaScript', 'TypeScript', 'Firebase', 'Tailwind CSS'],
+            githubUrl: 'https://github.com',
+            liveUrl: 'https://example.com',
+            featured: true,
+            thumbnailUrl: '',
+            accentGradient: 'from-slate-900 via-indigo-900 to-violet-800',
+            createdAt: '2026-07-22T12:00:00.000Z'
+          },
+          {
+            id: 'prj_103',
+            userId: demoUserId,
+            title: 'FinCraft Personal Budget UI Kit',
+            category: 'UI/UX Design',
+            description:
+              'Comprehensive design system and interactive prototype for a modern teen and student financial literacy mobile app, featuring 60+ accessible components.',
+            technologies: ['Figma', 'Design Tokens', 'Prototyping', 'Accessibility'],
+            githubUrl: 'https://github.com',
+            liveUrl: 'https://example.com',
+            featured: true,
+            thumbnailUrl: '',
+            accentGradient: 'from-purple-900 via-indigo-800 to-slate-900',
+            createdAt: '2026-05-14T15:00:00.000Z'
+          },
+          {
+            id: 'prj_104',
+            userId: demoUserId,
+            title: 'DevMark Markdown Docs Engine',
+            category: 'Open Source',
+            description:
+              'Lightweight CLI and web renderer that transforms repositories of Markdown notes into searchable, dark-mode-ready documentation sites in seconds.',
+            technologies: ['JavaScript', 'Node.js', 'AST', 'CSS Grid'],
+            githubUrl: 'https://github.com',
+            liveUrl: 'https://example.com',
+            featured: false,
+            thumbnailUrl: '',
+            accentGradient: 'from-blue-950 via-slate-900 to-indigo-900',
+            createdAt: '2026-03-04T11:20:00.000Z'
+          }
+        ],
+        skills: [
+          { id: 'sk_1', userId: demoUserId, name: 'HTML5, CSS3 & Tailwind CSS', category: 'Technical Skills', level: 95 },
+          { id: 'sk_2', userId: demoUserId, name: 'Node.js & Express REST APIs', category: 'Technical Skills', level: 88 },
+          { id: 'sk_3', userId: demoUserId, name: 'MongoDB & Mongoose', category: 'Technical Skills', level: 85 },
+          { id: 'sk_4', userId: demoUserId, name: 'Responsive Web Architecture', category: 'Technical Skills', level: 92 },
+          { id: 'sk_5', userId: demoUserId, name: 'JavaScript (ES2024+)', category: 'Programming Languages', level: 94 },
+          { id: 'sk_6', userId: demoUserId, name: 'TypeScript', category: 'Programming Languages', level: 84 },
+          { id: 'sk_7', userId: demoUserId, name: 'Python', category: 'Programming Languages', level: 82 },
+          { id: 'sk_8', userId: demoUserId, name: 'C++ & Data Structures', category: 'Programming Languages', level: 80 },
+          { id: 'sk_9', userId: demoUserId, name: 'Figma & Wireframing', category: 'Design Tools', level: 90 },
+          { id: 'sk_10', userId: demoUserId, name: 'Design Systems & Prototyping', category: 'Design Tools', level: 86 },
+          { id: 'sk_11', userId: demoUserId, name: 'Technical Writing & Docs', category: 'Communication Skills', level: 89 },
+          { id: 'sk_12', userId: demoUserId, name: 'Client Discovery & Presentations', category: 'Communication Skills', level: 87 },
+          { id: 'sk_13', userId: demoUserId, name: 'Agile Sprint Planning & Git', category: 'Professional Skills', level: 91 },
+          { id: 'sk_14', userId: demoUserId, name: 'Problem Solving & Debugging', category: 'Professional Skills', level: 93 }
+        ],
+        education: [
+          {
+            id: 'edu_1',
+            userId: demoUserId,
+            institution: 'National Institute of Technology',
+            degree: 'B.Tech in Computer Science & Engineering',
+            duration: '2023 – 2027',
+            grade: 'CGPA: 9.1 / 10.0',
+            description:
+              'Relevant coursework: Data Structures & Algorithms, Database Management Systems, Operating Systems, Computer Networks, and Human-Computer Interaction.'
+          },
+          {
+            id: 'edu_2',
+            userId: demoUserId,
+            institution: 'St. Xavier Senior Secondary School',
+            degree: 'Higher Secondary (Class XII – Science & Mathematics)',
+            duration: '2021 – 2023',
+            grade: '95.4%',
+            description: 'President of the School Coding & Robotics Society; Gold Medalist in Regional Informatics Olympiad.'
+          }
+        ],
+        experience: [
+          {
+            id: 'exp_1',
+            userId: demoUserId,
+            role: 'Frontend Engineering Intern',
+            organization: 'CloudScale Labs',
+            type: 'Internship',
+            duration: 'May 2026 – Aug 2026',
+            location: 'Remote',
+            description:
+              'Built modular web dashboard components, reduced bundle load time by 34% via asset optimization, and collaborated with product designers to ship an accessible onboarding flow.'
+          },
+          {
+            id: 'exp_2',
+            userId: demoUserId,
+            role: 'Freelance Full-Stack Web Developer',
+            organization: 'Independent / Teenlancer Studio',
+            type: 'Freelance',
+            duration: 'Jan 2025 – Present',
+            location: 'Global (Remote)',
+            description:
+              'Delivered 10+ custom web applications, landing pages, and booking portals for startups and creators using HTML, JavaScript, Node.js, MongoDB, and Tailwind CSS.'
+          },
+          {
+            id: 'exp_3',
+            userId: demoUserId,
+            role: 'Web Lead & Technical Mentor',
+            organization: 'Google Developer Student Clubs (Campus Chapter)',
+            type: 'Volunteer',
+            duration: 'Aug 2024 – May 2025',
+            location: 'On-Campus',
+            description:
+              'Organized hands-on Web & Git workshops for 300+ freshmen and led a 12-member student engineering team to build the annual hackathon portal.'
+          }
+        ],
+        certifications: [
+          {
+            id: 'cert_1',
+            userId: demoUserId,
+            title: 'Meta Front-End Developer Professional Certificate',
+            issuer: 'Coursera / Meta',
+            date: 'Aug 2025',
+            type: 'Certification',
+            credentialUrl: 'https://coursera.org'
+          },
+          {
+            id: 'cert_2',
+            userId: demoUserId,
+            title: '1st Place – HackInnovate National Student Hackathon',
+            issuer: 'HackInnovate Foundation',
+            date: 'Feb 2026',
+            type: 'Award',
+            credentialUrl: 'https://example.com'
+          },
+          {
+            id: 'cert_3',
+            userId: demoUserId,
+            title: 'AWS Academy Cloud Foundations',
+            issuer: 'Amazon Web Services',
+            date: 'Nov 2025',
+            type: 'Certification',
+            credentialUrl: 'https://aws.amazon.com'
+          }
+        ],
+        messages: [
+          {
+            id: 'msg_1',
+            recipientUserId: demoUserId,
+            fullName: 'Riya Sharma',
+            email: 'riya.sharma@techhire.io',
+            subject: 'Summer Frontend Internship Opportunity',
+            message:
+              'Hi Aarav! We reviewed your SkillFolio and loved PulseBoard Analytics. Would you be available for a quick 20-minute intro chat this week regarding our Product Engineering Internship?',
+            read: false,
+            createdAt: '2026-12-03T16:45:00.000Z'
+          }
+        ]
+      };
+    }
+
+    // =========================================================================
+    // 2. GLOBAL APPLICATION STATE
+    // =========================================================================
+    let db = (() => {
+      try {
+        const saved = localStorage.getItem(STORAGE_KEY);
+        if (saved) return JSON.parse(saved);
+      } catch (e) {
+        console.error('Storage read error:', e);
+      }
+      return createSeedDatabase();
+    })();
+
+    let state = {
+      currentUserId: localStorage.getItem(SESSION_KEY) || null,
+      activeRoute: 'home',
+      mobileMenuOpen: false,
+      dashboardTab: 'overview',
+      authMode: 'login', // 'login' | 'register' | 'forgot' | 'reset'
+      generatedResetToken: '',
+      skillCategoryFilter: 'All',
+      projectCategoryFilter: 'All',
+      projectSearchQuery: '',
+      editingProjectId: null,
+      confirmDeleteProjectId: null,
+      editingSkillId: null,
+      lastContactTimestamp: 0,
+      contactSubmitted: false,
+      tempAvatarDataUrl: null,
+      tempProjectThumbUrl: null,
+      tempResumePdfName: null,
+      tempResumePdfUrl: null
+    };
+
+    function saveDb() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(db));
+      } catch (e) {
+        showToast('Storage limit reached. Consider using smaller images.', 'error');
+      }
+    }
+
+    function getCurrentUser() {
+      return db.users.find((u) => u.id === state.currentUserId) || null;
+    }
+
+    function getPortfolioOwnerId() {
+      if (state.currentUserId && db.profiles[state.currentUserId]) {
+        return state.currentUserId;
+      }
+      return 'usr_demo_001';
+    }
+
+    function getActiveProfile() {
+      return db.profiles[getPortfolioOwnerId()];
+    }
+
+    // =========================================================================
+    // 3. THEME & TOAST UTILITIES
+    // =========================================================================
+    function initTheme() {
+      const savedTheme = localStorage.getItem(THEME_KEY);
+      if (savedTheme === 'dark') {
+        document.documentElement.classList.add('dark');
+      } else {
+        document.documentElement.classList.remove('dark');
+      }
+    }
+
+    function toggleTheme() {
+      const isDark = document.documentElement.classList.toggle('dark');
+      localStorage.setItem(THEME_KEY, isDark ? 'dark' : 'light');
+      renderApp();
+    }
+
+    function showToast(message, type = 'success') {
+      const container = document.getElementById('toast-container');
+      const el = document.createElement('div');
+      const colors =
+        type === 'error'
+          ? 'bg-rose-950/95 border-rose-700 text-rose-100'
+          : type === 'info'
+          ? 'bg-slate-900/95 border-indigo-500 text-white'
+          : 'bg-emerald-950/95 border-emerald-700 text-emerald-100';
+
+      el.className = `pointer-events-auto flex items-center gap-3 px-4 py-3 rounded-xl shadow-2xl border backdrop-blur-md transition-all duration-300 ${colors}`;
+      el.innerHTML = `
+        <span class="text-sm font-medium flex-1">${escapeHtml(message)}</span>
+        <button onclick="this.parentElement.remove()" class="opacity-70 hover:opacity-100 text-xs font-bold px-1">✕</button>
+      `;
+      container.appendChild(el);
+      setTimeout(() => {
+        if (el.parentElement) el.remove();
+      }, 4000);
+    }
+
+    function copyToClipboard(text, successMsg = 'Copied to clipboard!') {
+      const textarea = document.createElement('textarea');
+      textarea.value = text;
+      textarea.style.position = 'fixed';
+      textarea.style.opacity = '0';
+      document.body.appendChild(textarea);
+      textarea.select();
+      try {
+        document.execCommand('copy');
+        showToast(successMsg, 'success');
+      } catch (err) {
+        showToast('Could not copy text.', 'error');
+      }
+      document.body.removeChild(textarea);
+    }
+
+    // =========================================================================
+    // 4. NAVIGATION & AUTHENTICATION ACTIONS
+    // =========================================================================
+    function navigateTo(route, dashTab = null) {
+      if (route === 'dashboard' && !getCurrentUser()) {
+        state.activeRoute = 'auth';
+        state.mobileMenuOpen = false;
+        showToast('Please sign in to access your SkillFolio Dashboard.', 'info');
+        renderApp();
+        return;
+      }
+      state.activeRoute = route;
+      if (dashTab) state.dashboardTab = dashTab;
+      state.mobileMenuOpen = false;
+      state.contactSubmitted = false;
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      renderApp();
+    }
+
+    function toggleMobileMenu() {
+      state.mobileMenuOpen = !state.mobileMenuOpen;
+      renderNavigation();
+      lucide.createIcons();
+    }
+
+    function handleDemoLogin() {
+      state.currentUserId = 'usr_demo_001';
+      localStorage.setItem(SESSION_KEY, 'usr_demo_001');
+      showToast('Signed in to Demo Creator Account (Aarav Mehta)!', 'success');
+      navigateTo('dashboard', 'overview');
+    }
+
+    function handleLogout() {
+      state.currentUserId = null;
+      localStorage.removeItem(SESSION_KEY);
+      showToast('Signed out securely.', 'success');
+      navigateTo('home');
+    }
+
+    function setAuthMode(mode) {
+      state.authMode = mode;
+      renderApp();
+    }
+
+    function handleLoginSubmit(e) {
+      e.preventDefault();
+      const email = document.getElementById('auth-email').value.trim().toLowerCase();
+      const password = document.getElementById('auth-password').value;
+      const user = db.users.find((u) => u.email.toLowerCase() === email);
+      if (!user || user.passwordHash !== hashPassword(password)) {
+        showToast('Invalid email or password. Try 1-Click Demo Login or create an account.', 'error');
+        return;
+      }
+      state.currentUserId = user.id;
+      localStorage.setItem(SESSION_KEY, user.id);
+      showToast(`Welcome back, ${user.name}!`, 'success');
+      navigateTo('dashboard', 'overview');
+    }
+
+    function handleRegisterSubmit(e) {
+      e.preventDefault();
+      const name = document.getElementById('reg-name').value.trim();
+      const email = document.getElementById('reg-email').value.trim().toLowerCase();
+      const password = document.getElementById('reg-password').value;
+
+      if (!name || !email || password.length < 6) {
+        showToast('Name, valid email, and password (min 6 chars) are required.', 'error');
+        return;
+      }
+      if (db.users.some((u) => u.email.toLowerCase() === email)) {
+        showToast('An account with this email already exists.', 'error');
+        return;
+      }
+
+      const newUserId = `usr_${Date.now()}`;
+      db.users.push({
+        id: newUserId,
+        name,
+        email,
+        passwordHash: hashPassword(password),
+        resetToken: null,
+        createdAt: new Date().toISOString()
+      });
+
+      db.profiles[newUserId] = {
+        userId: newUserId,
+        fullName: name,
+        headline: 'Aspiring Developer & Designer | Student Creator',
+        shortIntro:
+          'Welcome to my SkillFolio! I build clean web applications, explore modern UI/UX design, and solve real-world problems with code.',
+        aboutStory:
+          'Passionate student and builder focused on full-stack web development, clean user interfaces, and continuous learning.',
+        careerGoals: 'Seeking internships, hackathons, and freelance web opportunities.',
+        interests: ['Web Development', 'UI/UX Design', 'Open Source'],
+        location: 'Remote / Worldwide',
+        email,
+        phone: '',
+        availability: 'Open to Internships & Freelance',
+        avatarUrl: '',
+        isPublished: true,
+        slug: name.toLowerCase().replace(/[^a-z0-9]+/g, '-'),
+        socialLinks: { github: '', linkedin: '', twitter: '', website: '' },
+        resume: {
+          summary: 'Motivated developer and designer building responsive, full-stack web experiences.',
+          customPdfName: '',
+          customPdfDataUrl: '',
+          updatedAt: new Date().toISOString()
+        }
+      };
+
+      saveDb();
+      state.currentUserId = newUserId;
+      localStorage.setItem(SESSION_KEY, newUserId);
+      showToast('Account created! Welcome to your SkillFolio Dashboard.', 'success');
+      navigateTo('dashboard', 'overview');
+    }
+
+    function handleForgotSubmit(e) {
+      e.preventDefault();
+      const email = document.getElementById('forgot-email').value.trim().toLowerCase();
+      const user = db.users.find((u) => u.email.toLowerCase() === email);
+      if (!user) {
+        showToast('No account found with that email address.', 'error');
+        return;
+      }
+      const token = Math.floor(100000 + Math.random() * 900000).toString();
+      user.resetToken = token;
+      state.generatedResetToken = token;
+      state.pendingResetEmail = email;
+      saveDb();
+      state.authMode = 'reset';
+      showToast('6-digit reset verification code generated!', 'info');
+      renderApp();
+    }
+
+    function handleResetSubmit(e) {
+      e.preventDefault();
+      const code = document.getElementById('reset-code').value.trim();
+      const newPassword = document.getElementById('reset-new-password').value;
+      const user = db.users.find((u) => u.email.toLowerCase() === state.pendingResetEmail);
+
+      if (!user || user.resetToken !== code) {
+        showToast('Invalid reset verification code.', 'error');
+        return;
+      }
+      if (newPassword.length < 6) {
+        showToast('New password must be at least 6 characters.', 'error');
+        return;
+      }
+      user.passwordHash = hashPassword(newPassword);
+      user.resetToken = null;
+      saveDb();
+      state.authMode = 'login';
+      showToast('Password updated securely! Please sign in.', 'success');
+      renderApp();
+    }
+
+    // =========================================================================
+    // 5. SHARED RENDER HELPERS (AVATAR, PDF DOWNLOAD, MODAL)
+    // =========================================================================
+    function renderAvatarHtml(profile, size = 'lg') {
+      const initials = (profile?.fullName || 'SF')
+        .split(' ')
+        .map((n) => n[0])
+        .slice(0, 2)
+        .join('')
+        .toUpperCase();
+
+      const dimensions =
+        size === 'sm'
+          ? 'w-10 h-10 text-sm'
+          : size === 'md'
+          ? 'w-16 h-16 text-xl'
+          : 'w-32 h-32 sm:w-40 sm:h-40 text-4xl';
+
+      if (profile?.avatarUrl) {
+        return `<img src="${profile.avatarUrl}" alt="${escapeHtml(profile.fullName)}" class="${dimensions} rounded-2xl object-cover ring-4 ring-indigo-500/20 shadow-xl" />`;
+      }
+      return `
+        <div class="${dimensions} rounded-2xl bg-gradient-to-br from-slate-900 via-indigo-900 to-purple-700 text-white font-bold flex items-center justify-center ring-4 ring-indigo-500/20 shadow-xl select-none">
+          ${escapeHtml(initials)}
+        </div>
+      `;
+    }
+
+    function handleDownloadResume() {
+      const profile = getActiveProfile();
+      const ownerId = getPortfolioOwnerId();
+      const userProjects = db.projects.filter((p) => p.userId === ownerId);
+      const userSkills = db.skills.filter((s) => s.userId === ownerId);
+      const userEducation = db.education.filter((e) => e.userId === ownerId);
+      const userExperience = db.experience.filter((e) => e.userId === ownerId);
+
+      if (profile?.resume?.customPdfDataUrl) {
+        const link = document.createElement('a');
+        link.href = profile.resume.customPdfDataUrl;
+        link.download = profile.resume.customPdfName || `${profile.fullName.replace(/\s+/g, '_')}_Resume.pdf`;
+        link.click();
+        showToast('Downloading uploaded PDF resume...', 'success');
+        return;
+      }
+
+      const resumeWindow = window.open('', '_blank', 'width=900,height=1000');
+      if (!resumeWindow) {
+        showToast('Pop-up blocked. Use Ctrl/Cmd + P on the Resume page to save as PDF.', 'error');
+        return;
+      }
+
+      const html = `
+        <!DOCTYPE html>
+        <html>
+        <head>
+          <title>${escapeHtml(profile.fullName)} - Resume</title>
+          <style>
+            body { font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif; color: #0f172a; max-width: 800px; margin: 32px auto; padding: 0 24px; line-height: 1.5; }
+            header { border-bottom: 2px solid #1e3a8a; padding-bottom: 16px; margin-bottom: 20px; }
+            h1 { margin: 0; font-size: 28px; color: #0f172a; }
+            .headline { color: #4f46e5; font-weight: 600; margin: 4px 0 8px; }
+            .meta { font-size: 13px; color: #475569; }
+            h2 { font-size: 14px; text-transform: uppercase; letter-spacing: 0.08em; color: #1e3a8a; border-bottom: 1px solid #e2e8f0; padding-bottom: 4px; margin-top: 22px; }
+            .item { margin-bottom: 14px; }
+            .item-head { display: flex; justify-content: space-between; font-weight: 600; }
+            .sub { color: #475569; font-size: 13px; }
+            .skills { display: flex; flex-wrap: wrap; gap: 6px; }
+            .tag { background: #f1f5f9; border: 1px solid #cbd5e1; padding: 3px 10px; border-radius: 6px; font-size: 12px; }
+          </style>
+        </head>
+        <body>
+          <header>
+            <h1>${escapeHtml(profile.fullName)}</h1>
+            <div class="headline">${escapeHtml(profile.headline)}</div>
+            <div class="meta">${escapeHtml(profile.email)} • ${escapeHtml(profile.phone || '')} • ${escapeHtml(profile.location)}</div>
+          </header>
+          <section>
+            <h2>Professional Summary</h2>
+            <p>${escapeHtml(profile.resume?.summary || profile.shortIntro)}</p>
+          </section>
+          <section>
+            <h2>Experience</h2>
+            ${userExperience.map((exp) => `
+              <div class="item">
+                <div class="item-head"><span>${escapeHtml(exp.role)} — ${escapeHtml(exp.organization)}</span><span>${escapeHtml(exp.duration)}</span></div>
+                <div class="sub">${escapeHtml(exp.type)} • ${escapeHtml(exp.location)}</div>
+                <p style="margin:4px 0 0;font-size:14px;">${escapeHtml(exp.description)}</p>
+              </div>
+            `).join('')}
+          </section>
+          <section>
+            <h2>Projects</h2>
+            ${userProjects.map((p) => `
+              <div class="item">
+                <div class="item-head"><span>${escapeHtml(p.title)}</span><span>${escapeHtml(p.category)}</span></div>
+                <p style="margin:4px 0;font-size:14px;">${escapeHtml(p.description)}</p>
+                <div class="sub">Tech: ${p.technologies.map(escapeHtml).join(', ')}</div>
+              </div>
+            `).join('')}
+          </section>
+          <section>
+            <h2>Education</h2>
+            ${userEducation.map((edu) => `
+              <div class="item">
+                <div class="item-head"><span>${escapeHtml(edu.institution)}</span><span>${escapeHtml(edu.duration)}</span></div>
+                <div class="sub">${escapeHtml(edu.degree)} (${escapeHtml(edu.grade)})</div>
+              </div>
+            `).join('')}
+          </section>
+          <section>
+            <h2>Skills</h2>
+            <div class="skills">
+              ${userSkills.map((s) => `<span class="tag">${escapeHtml(s.name)}</span>`).join('')}
+            </div>
+          </section>
+          <script>window.onload = () => { window.print(); };<\/script>
+        </body>
+        </html>
+      `;
+      resumeWindow.document.write(html);
+      resumeWindow.document.close();
+    }
+
+    function openProjectModal(projectId) {
+      const project = db.projects.find((p) => p.id === projectId);
+      if (!project) return;
+      const modal = document.getElementById('project-modal');
+      const content = document.getElementById('project-modal-content');
+
+      content.innerHTML = `
+        <div class="h-44 bg-gradient-to-r ${project.accentGradient || 'from-slate-900 via-indigo-900 to-purple-800'} p-6 flex flex-col justify-between text-white relative">
+          <button onclick="closeProjectModal()" class="self-end p-2 rounded-xl bg-black/30 hover:bg-black/50 text-white">
+            <i data-lucide="x" class="w-5 h-5"></i>
+          </button>
+          <div>
+            <span class="text-xs font-semibold px-2.5 py-1 rounded-lg bg-white/15">${escapeHtml(project.category)}</span>
+            <h2 class="text-2xl font-extrabold mt-2">${escapeHtml(project.title)}</h2>
+          </div>
+        </div>
+        <div class="p-6 sm:p-8 space-y-6">
+          <div>
+            <h4 class="text-xs font-bold uppercase tracking-wider text-indigo-500 mb-2">Overview</h4>
+            <p class="text-sm leading-relaxed text-slate-600 dark:text-slate-300">${escapeHtml(project.description)}</p>
+          </div>
+          <div>
+            <h4 class="text-xs font-bold uppercase tracking-wider text-indigo-500 mb-2">Technologies Used</h4>
+            <div class="flex flex-wrap gap-2">
+              ${project.technologies.map((tech) => `<span class="px-3 py-1 rounded-xl text-xs font-semibold bg-indigo-500/10 text-indigo-600 dark:text-indigo-300">${escapeHtml(tech)}</span>`).join('')}
+            </div>
+          </div>
+          <div class="flex flex-wrap items-center justify-end gap-3 pt-4 border-t border-slate-200 dark:border-slate-800">
+            ${project.githubUrl ? `<a href="${escapeHtml(project.githubUrl)}" target="_blank" rel="noreferrer" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold border border-slate-200 dark:border-slate-700 hover:border-indigo-500"><i data-lucide="github" class="w-4 h-4"></i><span>GitHub Repository</span></a>` : ''}
+            ${project.liveUrl ? `<a href="${escapeHtml(project.liveUrl)}" target="_blank" rel="noreferrer" class="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-semibold bg-indigo-600 text-white hover:bg-indigo-700"><i data-lucide="external-link" class="w-4 h-4"></i><span>Launch Live Project</span></a>` : ''}
+          </div>
+        </div>
+      `;
+      modal.classList.remove('hidden');
+      lucide.createIcons();
+    }
+
+    function closeProjectModal() {
+      document.getElementById('project-modal').classList.add('hidden');
+    }
+
+    // =========================================================================
+    // 6. RENDER NAVIGATION & FOOTER
+    // =========================================================================
+    function renderNavigation() {
+      const profile = getActiveProfile();
+      const currentUser = getCurrentUser();
+      const ownerId = getPortfolioOwnerId();
+      const unreadCount = db.messages.filter((m) => m.recipientUserId === (state.currentUserId || ownerId) && !m.read).length;
+
+      // Update theme icon
+      const isDark = document.documentElement.classList.contains('dark');
+      const themeIcon = document.getElementById('theme-icon');
+      if (themeIcon) themeIcon.setAttribute('data-lucide', isDark ? 'sun' : 'moon');
+
+      // Owner first name badge
+      const badge = document.getElementById('nav-owner-badge');
+      if (badge) badge.textContent = (profile?.fullName || 'Studio').split(' ')[0];
+
+      // Draft Banner
+      const banner = document.getElementById('draft-banner');
+      if (!profile?.isPublished && state.currentUserId === ownerId) {
+        banner.classList.remove('hidden');
+        banner.innerHTML = `
+          <span>Your portfolio is currently in Draft (Unpublished) mode. Only you can preview it.</span>
+          <button onclick="publishPortfolioNow()" class="ml-2 underline font-semibold hover:text-indigo-500">Publish Now</button>
+        `;
+      } else {
+        banner.classList.add('hidden');
+      }
+
+      const navItems = [
+        { id: 'home', label: 'Home' },
+        { id: 'about', label: 'About' },
+        { id: 'skills', label: 'Skills' },
+        { id: 'projects', label: 'Projects' },
+        { id: 'experience', label: 'Experience' },
+        { id: 'resume', label: 'Resume' },
+        { id: 'contact', label: 'Contact' }
+      ];
+
+      document.getElementById('desktop-nav').innerHTML = navItems
+        .map((item) => {
+          const active = state.activeRoute === item.id;
+          return `
+            <button onclick="navigateTo('${item.id}')" class="px-3.5 py-2 rounded-xl text-sm font-medium transition-all ${
+              active
+                ? 'bg-indigo-600 text-white shadow-sm'
+                : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800/80 dark:hover:text-white'
+            }">
+              ${item.label}
+            </button>
+          `;
+        })
+        .join('');
+
+      const mobileNav = document.getElementById('mobile-nav');
+      if (state.mobileMenuOpen) {
+        mobileNav.classList.remove('hidden');
+        mobileNav.innerHTML = navItems
+          .map((item) => {
+            const active = state.activeRoute === item.id;
+            return `
+              <button onclick="navigateTo('${item.id}')" class="w-full text-left px-4 py-2.5 rounded-xl text-sm font-medium ${
+                active ? 'bg-indigo-600 text-white' : 'text-slate-700 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-900'
+              }">
+                ${item.label}
+              </button>
+            `;
+          })
+          .join('');
+      } else {
+        mobileNav.classList.add('hidden');
+      }
+
+      const mobileMenuIcon = document.getElementById('mobile-menu-icon');
+      if (mobileMenuIcon) mobileMenuIcon.setAttribute('data-lucide', state.mobileMenuOpen ? 'x' : 'menu');
+
+      const authControls = document.getElementById('nav-auth-controls');
+      if (currentUser) {
+        authControls.innerHTML = `
+          <button onclick="navigateTo('dashboard')" class="flex items-center gap-2 px-3.5 py-2 rounded-xl text-sm font-semibold transition-all ${
+            state.activeRoute === 'dashboard' ? 'bg-purple-600 text-white shadow-md' : 'bg-slate-900 dark:bg-indigo-600 text-white hover:opacity-95 shadow-sm'
+          }">
+            <i data-lucide="layout-dashboard" class="w-4 h-4"></i>
+            <span class="hidden sm:inline">Dashboard</span>
+            ${unreadCount > 0 ? `<span class="px-1.5 text-[10px] rounded-full bg-rose-500 text-white">${unreadCount}</span>` : ''}
+          </button>
+          <button onclick="handleLogout()" class="p-2.5 rounded-xl border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400 hover:text-rose-500 transition-colors" title="Sign Out">
+            <i data-lucide="log-out" class="w-4 h-4"></i>
+          </button>
+        `;
+      } else {
+        authControls.innerHTML = `
+          <button onclick="navigateTo('auth')" class="flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold bg-gradient-to-r from-indigo-600 to-purple-600 text-white shadow-sm hover:opacity-95 transition-all">
+            <i data-lucide="log-in" class="w-4 h-4"></i>
+            <span>Creator Login</span>
+          </button>
+        `;
+      }
+
+      // Footer
+      const footer = document.getElementById('app-footer');
+      if (state.activeRoute === 'dashboard') {
+        footer.classList.add('hidden');
+      } else {
+        footer.classList.remove('hidden');
+        footer.innerHTML = `
+          <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
+            <div class="flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
+              <div>
+                <div class="flex items-center gap-2 font-bold text-lg">
+                  <span class="w-7 h-7 rounded-lg bg-gradient-to-br from-indigo-600 to-purple-600 text-white flex items-center justify-center">
+                    <i data-lucide="sparkles" class="w-4 h-4"></i>
+                  </span>
+                  <span>${escapeHtml(profile?.fullName)}</span>
+                </div>
+                <p class="text-sm mt-1.5 max-w-md text-slate-600 dark:text-slate-400">${escapeHtml(profile?.headline)}</p>
+              </div>
+              <div class="flex flex-wrap items-center gap-3">
+                ${profile?.socialLinks?.github ? `<a href="${escapeHtml(profile.socialLinks.github)}" target="_blank" rel="noreferrer" class="p-2.5 rounded-xl border border-slate-200 dark:border-slate-800 hover:border-indigo-500"><i data-lucide="github" class="w-4 h-4"></i></a>` : ''}
+                ${profile?.socialLinks?.linkedin ? `<a href="${escapeHtml(profile.socialLinks.linkedin)}" target="_blank" rel="noreferrer" class="p-2.5 rounded-xl border border-slate-200 dark:border-slate-800 hover:border-indigo-500"><i data-lucide="linkedin" class="w-4 h-4"></i></a>` : ''}
+                ${profile?.socialLinks?.twitter ? `<a href="${escapeHtml(profile.socialLinks.twitter)}" target="_blank" rel="noreferrer" class="p-2.5 rounded-xl border border-slate-200 dark:border-slate-800 hover:border-indigo-500"><i data-lucide="twitter" class="w-4 h-4"></i></a>` : ''}
+                ${profile?.socialLinks?.website ? `<a href="${escapeHtml(profile.socialLinks.website)}" target="_blank" rel="noreferrer" class="p-2.5 rounded-xl border border-slate-200 dark:border-slate-800 hover:border-indigo-500"><i data-lucide="globe" class="w-4 h-4"></i></a>` : ''}
+              </div>
+            </div>
+            <div class="mt-8 pt-6 border-t border-slate-100 dark:border-slate-800 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-slate-500">
+              <p>© ${new Date().getFullYear()} ${escapeHtml(profile?.fullName)}. Powered by SkillFolio HTML Platform.</p>
+              <div class="flex items-center gap-4">
+                <button onclick="navigateTo('projects')" class="hover:text-indigo-500">Projects</button>
+                <button onclick="navigateTo('resume')" class="hover:text-indigo-500">Resume</button>
+                <button onclick="navigateTo('contact')" class="hover:text-indigo-500">Contact</button>
+                <button onclick="navigateTo('dashboard')" class="hover:text-indigo-500 font-medium">Manage Portfolio</button>
+              </div>
+            </div>
+          </div>
+        `;
+      }
+    }
+
+    function publishPortfolioNow() {
+      const ownerId = getPortfolioOwnerId();
+      db.profiles[ownerId].isPublished = true;
+      saveDb();
+      showToast('Portfolio published live!', 'success');
+      renderApp();
+    }
+
+    // =========================================================================
+    // 7. PUBLIC PORTFOLIO PAGES RENDERERS
+    // =========================================================================
+    function renderHomePage() {
+      const profile = getActiveProfile();
+      const ownerId = getPortfolioOwnerId();
+      const projects = db.projects.filter((p) => p.userId === ownerId);
+      const skills = db.skills.filter((s) => s.userId === ownerId);
+      const experience = db.experience.filter((e) => e.userId === ownerId);
+      const featuredProjects = projects.filter((p) => p.featured).slice(0, 3);
+      const topSkills = skills.slice(0, 8);
+
+      return `
+        <div class="space-y-24 pb-12">
+          <!-- Hero Section -->
+          <section class="relative overflow-hidden pt-12 sm:pt-20 pb-10">
+            <div class="pointer-events-none absolute -top-24 left-1/2 -translate-x-1/2 w-[42rem] h-[24rem] rounded-full bg-gradient-to-tr from-indigo-600/15 via-purple-600/15 to-blue-900/10 blur-3xl"></div>
+            <div class="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+              <div class="flex flex-col-reverse lg:flex-row items-center justify-between gap-12">
+                <div class="flex-1 text-center lg:text-left space-y-6">
+                  <div class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full text-xs font-semibold bg-indigo-500/10 text-indigo-600 dark:text-indigo-300 border border-indigo-500/20">
+                    <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+                    <span>${escapeHtml(profile?.availability || 'Open to Opportunities')}</span>
+                  </div>
+
+                  <h1 class="text-4xl sm:text-5xl lg:text-6xl font-extrabold tracking-tight leading-[1.12]">
+                    Hi, I’m
+                    <span class="bg-gradient-to-r from-slate-900 via-indigo-700 to-purple-600 dark:from-white dark:via-indigo-300 dark:to-purple-400 bg-clip-text text-transparent">
+                      ${escapeHtml(profile?.fullName)}
+                    </span>
+                  </h1>
+
+                  <p class="text-lg sm:text-xl font-semibold text-indigo-600 dark:text-indigo-400">
+                    ${escapeHtml(profile?.headline)}
+                  </p>
+
+                  <p class="text-base sm:text-lg max-w-2xl mx-auto lg:mx-0 leading-relaxed text-slate-600 dark:text-slate-400">
+                    ${escapeHtml(profile?.shortIntro)}
+                  </p>
+
+                  <div class="flex flex-wrap items-center justify-center lg:justify-start gap-4 pt-2">
+                    <button onclick="navigateTo('projects')" class="inline-flex items-center gap-2 px-6 py-3.5 rounded-xl font-semibold text-sm bg-gradient-to-r from-slate-900 via-indigo-800 to-purple-700 text-white shadow-lg shadow-indigo-500/20 hover:opacity-95 transition-all">
+                      <span>View My Work</span>
+                      <i data-lucide="arrow-right" class="w-4 h-4"></i>
+                    </button>
+                    <button onclick="navigateTo('contact')" class="inline-flex items-center gap-2 px-6 py-3.5 rounded-xl font-semibold text-sm border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-indigo-500 transition-all">
+                      <i data-lucide="mail" class="w-4 h-4 text-indigo-500"></i>
+                      <span>Contact Me</span>
+                    </button>
+                  </div>
+
+                  <div class="flex items-center justify-center lg:justify-start gap-4 pt-2 text-slate-600 dark:text-slate-400">
+                    ${profile?.socialLinks?.github ? `<a href="${escapeHtml(profile.socialLinks.github)}" target="_blank" rel="noreferrer" class="flex items-center gap-1.5 text-xs font-medium hover:text-indigo-500"><i data-lucide="github" class="w-4 h-4"></i> GitHub</a>` : ''}
+                    ${profile?.socialLinks?.linkedin ? `<a href="${escapeHtml(profile.socialLinks.linkedin)}" target="_blank" rel="noreferrer" class="flex items-center gap-1.5 text-xs font-medium hover:text-indigo-500"><i data-lucide="linkedin" class="w-4 h-4"></i> LinkedIn</a>` : ''}
+                    ${profile?.socialLinks?.twitter ? `<a href="${escapeHtml(profile.socialLinks.twitter)}" target="_blank" rel="noreferrer" class="flex items-center gap-1.5 text-xs font-medium hover:text-indigo-500"><i data-lucide="twitter" class="w-4 h-4"></i> Twitter</a>` : ''}
+                  </div>
+                </div>
+
+                <!-- Profile Card -->
+                <div class="shrink-0">
+                  <div class="p-6 rounded-3xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900/90 shadow-2xl">
+                    <div class="flex flex-col items-center text-center space-y-4">
+                      ${renderAvatarHtml(profile, 'lg')}
+                      <div>
+                        <div class="font-bold text-lg">${escapeHtml(profile?.fullName)}</div>
+                        <div class="text-xs flex items-center justify-center gap-1 mt-1 text-slate-500 dark:text-slate-400">
+                          <i data-lucide="map-pin" class="w-3.5 h-3.5 text-indigo-500"></i>
+                          <span>${escapeHtml(profile?.location)}</span>
+                        </div>
+                      </div>
+                      <div class="grid grid-cols-3 gap-3 w-full pt-2 border-t border-slate-200/60 dark:border-slate-800">
+                        <div>
+                          <div class="text-lg font-extrabold text-indigo-600 dark:text-indigo-400">${projects.length}+</div>
+                          <div class="text-[11px] text-slate-500">Projects</div>
+                        </div>
+                        <div>
+                          <div class="text-lg font-extrabold text-purple-600 dark:text-purple-400">${skills.length}</div>
+                          <div class="text-[11px] text-slate-500">Skills</div>
+                        </div>
+                        <div>
+                          <div class="text-lg font-extrabold text-indigo-600 dark:text-indigo-400">${experience.length}</div>
+                          <div class="text-[11px] text-slate-500">Roles</div>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- About Me Preview -->
+          <section class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="rounded-3xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900/90 p-8 sm:p-10 shadow-sm">
+                <div class="flex flex-col lg:flex-row items-start lg:items-center justify-between gap-8">
+                <div class="space-y-3 max-w-3xl">
+                  <span class="text-xs font-bold uppercase tracking-wider text-indigo-600 dark:text-indigo-400">About Me</span>
+                  <h2 class="text-2xl sm:text-3xl font-bold">Crafting digital products with purpose &amp; precision</h2>
+                  <p class="leading-relaxed text-slate-600 dark:text-slate-400">${escapeHtml(profile?.aboutStory)}</p>
+                </div>
+                <button onclick="navigateTo('about')" class="shrink-0 inline-flex items-center gap-2 px-5 py-3 rounded-xl text-sm font-semibold bg-indigo-600/10 text-indigo-600 dark:text-indigo-300 hover:bg-indigo-600 hover:text-white transition-all">
+                  <span>Read Full Story</span>
+                  <i data-lucide="arrow-right" class="w-4 h-4"></i>
+                </button>
+              </div>
+            </div>
+          </section>
+
+          <!-- Featured Projects -->
+          <section class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-8">
+            <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+              <div>
+                <span class="text-xs font-bold uppercase tracking-wider text-purple-600 dark:text-purple-400">Selected Work</span>
+                <h2 class="text-2xl sm:text-3xl font-bold mt-1">Featured Projects</h2>
+              </div>
+              <button onclick="navigateTo('projects')" class="inline-flex items-center gap-1.5 text-sm font-semibold text-indigo-600 dark:text-indigo-400 hover:underline">
+                <span>Explore All Projects (${projects.length})</span>
+                <i data-lucide="arrow-right" class="w-4 h-4"></i>
+              </button>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+              ${featuredProjects.map((project) => `
+                <div class="group rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900/90 overflow-hidden shadow-sm hover:shadow-xl transition-all duration-300 flex flex-col">
+                  ${project.thumbnailUrl
+                    ? `<img src="${project.thumbnailUrl}" alt="${escapeHtml(project.title)}" class="h-44 w-full object-cover group-hover:scale-105 transition-transform duration-500" />`
+                    : `<div class="h-44 w-full bg-gradient-to-br ${project.accentGradient || 'from-slate-900 via-indigo-900 to-purple-800'} p-6 flex flex-col justify-between text-white">
+                        <span class="self-start text-xs font-semibold px-2.5 py-1 rounded-lg bg-white/15 backdrop-blur-sm">${escapeHtml(project.category)}</span>
+                        <i data-lucide="folder-git-2" class="w-9 h-9 opacity-80"></i>
+                      </div>`
+                  }
+                  <div class="p-6 flex-1 flex flex-col justify-between space-y-4">
+                    <div>
+                      <h3 class="font-bold text-lg group-hover:text-indigo-500 transition-colors">${escapeHtml(project.title)}</h3>
+                      <p class="text-sm mt-2 line-clamp-3 text-slate-600 dark:text-slate-400">${escapeHtml(project.description)}</p>
+                    </div>
+                    <div class="space-y-4">
+                      <div class="flex flex-wrap gap-1.5">
+                        ${project.technologies.slice(0, 4).map((tech) => `<span class="text-xs px-2.5 py-1 rounded-lg font-medium bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300">${escapeHtml(tech)}</span>`).join('')}
+                      </div>
+                      <div class="flex items-center justify-between pt-2 border-t border-slate-200/60 dark:border-slate-800 text-xs font-semibold">
+                        <div class="flex items-center gap-4">
+                          ${project.githubUrl ? `<a href="${escapeHtml(project.githubUrl)}" target="_blank" rel="noreferrer" class="inline-flex items-center gap-1.5 hover:text-indigo-500"><i data-lucide="github" class="w-3.5 h-3.5"></i> Source</a>` : ''}
+                          ${project.liveUrl ? `<a href="${escapeHtml(project.liveUrl)}" target="_blank" rel="noreferrer" class="inline-flex items-center gap-1.5 text-indigo-600 dark:text-indigo-400 hover:underline"><i data-lucide="external-link" class="w-3.5 h-3.5"></i> Live Demo</a>` : ''}
+                        </div>
+                        <button onclick="openProjectModal('${project.id}')" class="text-indigo-600 dark:text-indigo-400 hover:underline">Details</button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              `).join('')}
+            </div>
+          </section>
+
+          <!-- Skills Overview -->
+          <section class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-8">
+            <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+              <div>
+                <span class="text-xs font-bold uppercase tracking-wider text-indigo-600 dark:text-indigo-400">Core Competencies</span>
+                <h2 class="text-2xl sm:text-3xl font-bold mt-1">Technical &amp; Creative Toolkit</h2>
+              </div>
+              <button onclick="navigateTo('skills')" class="inline-flex items-center gap-1.5 text-sm font-semibold text-indigo-600 dark:text-indigo-400 hover:underline">
+                <span>View Full Skill Matrix</span>
+                <i data-lucide="arrow-right" class="w-4 h-4"></i>
+              </button>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+              ${topSkills.map((skill) => `
+                <div class="p-5 rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900/90">
+                  <div class="flex items-center justify-between mb-2">
+                    <span class="font-semibold text-sm">${escapeHtml(skill.name)}</span>
+                    <span class="text-xs font-bold text-indigo-600 dark:text-indigo-400">${skill.level}%</span>
+                  </div>
+                  <div class="w-full h-2 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
+                    <div class="h-full rounded-full bg-gradient-to-r from-indigo-600 to-purple-600" style="width: ${skill.level}%"></div>
+                  </div>
+                  <div class="text-[11px] mt-2 text-slate-500 dark:text-slate-400">${escapeHtml(skill.category)}</div>
+                </div>
+              `).join('')}
+            </div>
+          </section>
+        </div>
+      `;
+    }
+
+    function renderAboutPage() {
+      const profile = getActiveProfile();
+      const ownerId = getPortfolioOwnerId();
+      const education = db.education.filter((e) => e.userId === ownerId);
+      const certifications = db.certifications.filter((c) => c.userId === ownerId);
+
+      return `
+        <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-12 space-y-12">
+          <div class="rounded-3xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900/90 p-8 sm:p-12 shadow-sm">
+            <div class="flex flex-col md:flex-row items-start gap-8">
+              ${renderAvatarHtml(profile, 'lg')}
+              <div class="space-y-4 flex-1">
+                <span class="text-xs font-bold uppercase tracking-wider text-indigo-600 dark:text-indigo-400">About Me</span>
+                <h1 class="text-3xl sm:text-4xl font-extrabold">${escapeHtml(profile?.fullName)}</h1>
+                <p class="text-lg font-medium text-indigo-600 dark:text-indigo-400">${escapeHtml(profile?.headline)}</p>
+                <p class="leading-relaxed text-slate-600 dark:text-slate-400">${escapeHtml(profile?.aboutStory)}</p>
+                <div class="flex flex-wrap gap-3 pt-2">
+                  <button onclick="handleDownloadResume()" class="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-semibold bg-indigo-600 text-white hover:bg-indigo-700 shadow-sm">
+                    <i data-lucide="download" class="w-4 h-4"></i>
+                    <span>Download Resume</span>
+                  </button>
+                  <button onclick="navigateTo('contact')" class="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-semibold border border-slate-200 dark:border-slate-800 hover:border-indigo-500">
+                    <i data-lucide="mail" class="w-4 h-4"></i>
+                    <span>Get in Touch</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+            <div class="p-7 rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900/90 space-y-3">
+              <div class="w-10 h-10 rounded-xl bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 flex items-center justify-center">
+                <i data-lucide="compass" class="w-5 h-5"></i>
+              </div>
+              <h2 class="text-xl font-bold">Career Goals &amp; Vision</h2>
+              <p class="text-sm leading-relaxed text-slate-600 dark:text-slate-400">${escapeHtml(profile?.careerGoals)}</p>
+            </div>
+
+            <div class="p-7 rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900/90 space-y-3">
+              <div class="w-10 h-10 rounded-xl bg-purple-500/10 text-purple-600 dark:text-purple-400 flex items-center justify-center">
+                <i data-lucide="sparkles" class="w-5 h-5"></i>
+              </div>
+              <h2 class="text-xl font-bold">Areas of Interest</h2>
+              <div class="flex flex-wrap gap-2 pt-1">
+                ${(profile?.interests || []).map((i) => `<span class="px-3.5 py-1.5 rounded-xl text-xs font-semibold bg-indigo-500/10 text-indigo-600 dark:text-indigo-300 border border-indigo-500/20">${escapeHtml(i)}</span>`).join('')}
+              </div>
+            </div>
+          </div>
+
+          <div class="space-y-5">
+            <h2 class="text-2xl font-bold flex items-center gap-2.5">
+              <i data-lucide="graduation-cap" class="w-6 h-6 text-indigo-600"></i>
+              <span>Educational Background</span>
+            </h2>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+              ${education.map((edu) => `
+                <div class="p-6 rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900/90 space-y-2">
+                  <div class="flex items-start justify-between gap-2">
+                    <h3 class="font-bold text-lg">${escapeHtml(edu.institution)}</h3>
+                    <span class="text-xs font-semibold px-2.5 py-1 rounded-lg bg-indigo-500/10 text-indigo-600 dark:text-indigo-300 shrink-0">${escapeHtml(edu.duration)}</span>
+                  </div>
+                  <div class="text-sm font-semibold text-purple-600 dark:text-purple-400">${escapeHtml(edu.degree)}</div>
+                  <div class="text-xs font-bold">${escapeHtml(edu.grade)}</div>
+                  <p class="text-sm pt-1 text-slate-600 dark:text-slate-400">${escapeHtml(edu.description)}</p>
+                </div>
+              `).join('')}
+            </div>
+          </div>
+
+          <div class="space-y-5">
+            <h2 class="text-2xl font-bold flex items-center gap-2.5">
+              <i data-lucide="award" class="w-6 h-6 text-purple-600"></i>
+              <span>Achievements &amp; Certifications</span>
+            </h2>
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+              ${certifications.map((cert) => `
+                <div class="p-5 rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900/90 flex flex-col justify-between gap-3">
+                  <div>
+                    <span class="text-[11px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-md bg-purple-500/10 text-purple-600 dark:text-purple-300">${escapeHtml(cert.type)}</span>
+                    <h3 class="font-bold text-base mt-2">${escapeHtml(cert.title)}</h3>
+                    <p class="text-xs mt-1 text-slate-500 dark:text-slate-400">${escapeHtml(cert.issuer)} • ${escapeHtml(cert.date)}</p>
+                  </div>
+                  ${cert.credentialUrl ? `<a href="${escapeHtml(cert.credentialUrl)}" target="_blank" rel="noreferrer" class="inline-flex items-center gap-1 text-xs font-semibold text-indigo-600 dark:text-indigo-400 hover:underline"><span>Verify Credential</span><i data-lucide="external-link" class="w-3.5 h-3.5"></i></a>` : ''}
+                </div>
+              `).join('')}
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function setSkillFilter(cat) {
+      state.skillCategoryFilter = cat;
+      renderApp();
+    }
+
+    function renderSkillsPage() {
+      const ownerId = getPortfolioOwnerId();
+      const skills = db.skills.filter((s) => s.userId === ownerId);
+      const isOwner = state.currentUserId === ownerId;
+      const categories = ['All', ...SKILL_CATEGORIES];
+      const filtered = state.skillCategoryFilter === 'All' ? skills : skills.filter((s) => s.category === state.skillCategoryFilter);
+
+      return `
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 space-y-10">
+          <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+            <div>
+              <span class="text-xs font-bold uppercase tracking-wider text-indigo-600 dark:text-indigo-400">Capabilities</span>
+              <h1 class="text-3xl sm:text-4xl font-extrabold mt-1">Skills &amp; Proficiency</h1>
+              <p class="mt-2 max-w-2xl text-sm sm:text-base text-slate-600 dark:text-slate-400">
+                A structured breakdown of my technical stack, programming languages, design tools, and collaborative strengths.
+              </p>
+            </div>
+            ${isOwner ? `<button onclick="navigateTo('dashboard', 'skills')" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold bg-indigo-600 text-white hover:bg-indigo-700 self-start"><i data-lucide="pencil" class="w-4 h-4"></i><span>Manage Skills</span></button>` : ''}
+          </div>
+
+          <div class="flex flex-wrap gap-2">
+            ${categories.map((cat) => `
+              <button onclick="setSkillFilter('${cat}')" class="px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-all ${
+                state.skillCategoryFilter === cat
+                  ? 'bg-indigo-600 text-white shadow-sm'
+                  : 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-indigo-500'
+              }">
+                ${escapeHtml(cat)}
+              </button>
+            `).join('')}
+          </div>
+
+          ${filtered.length === 0
+            ? `<div class="p-12 rounded-3xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-center text-slate-500">No skills listed under this category yet.</div>`
+            : `<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+                ${filtered.map((skill) => `
+                  <div class="p-6 rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900/90 shadow-sm space-y-3">
+                    <div class="flex items-center justify-between">
+                      <span class="font-bold text-base">${escapeHtml(skill.name)}</span>
+                      <span class="px-2.5 py-0.5 rounded-lg text-xs font-bold bg-indigo-500/10 text-indigo-600 dark:text-indigo-300">${skill.level}%</span>
+                    </div>
+                    <div class="w-full h-2.5 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
+                      <div class="h-full rounded-full bg-gradient-to-r from-slate-900 via-indigo-600 to-purple-600" style="width: ${skill.level}%"></div>
+                    </div>
+                    <div class="flex items-center justify-between text-xs">
+                      <span class="text-slate-500 dark:text-slate-400">${escapeHtml(skill.category)}</span>
+                      <span class="font-medium text-indigo-600 dark:text-indigo-400">${skill.level >= 90 ? 'Expert' : skill.level >= 80 ? 'Advanced' : 'Proficient'}</span>
+                    </div>
+                  </div>
+                `).join('')}
+              </div>`
+          }
+        </div>
+      `;
+    }
+
+    function setProjectCategory(cat) {
+      state.projectCategoryFilter = cat;
+      renderApp();
+    }
+
+    function updateProjectSearch(val) {
+      state.projectSearchQuery = val;
+      renderApp();
+      const input = document.getElementById('project-search-input');
+      if (input) {
+        input.focus();
+        input.setSelectionRange(val.length, val.length);
+      }
+    }
+
+    function renderProjectsPage() {
+      const ownerId = getPortfolioOwnerId();
+      const projects = db.projects.filter((p) => p.userId === ownerId);
+      const isOwner = state.currentUserId === ownerId;
+      const q = state.projectSearchQuery.toLowerCase().trim();
+
+      const filtered = projects.filter((p) => {
+        const matchesCat = state.projectCategoryFilter === 'All' || p.category === state.projectCategoryFilter;
+        const matchesSearch =
+          !q ||
+          p.title.toLowerCase().includes(q) ||
+          p.description.toLowerCase().includes(q) ||
+          p.technologies.some((t) => t.toLowerCase().includes(q));
+        return matchesCat && matchesSearch;
+      });
+
+      return `
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 space-y-10">
+          <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+            <div>
+              <span class="text-xs font-bold uppercase tracking-wider text-purple-600 dark:text-purple-400">Portfolio Showcase</span>
+              <h1 class="text-3xl sm:text-4xl font-extrabold mt-1">Projects &amp; Case Studies</h1>
+              <p class="mt-2 max-w-2xl text-sm sm:text-base text-slate-600 dark:text-slate-400">
+                Filter by domain or search by technology stack to explore full-stack apps, UI/UX systems, and open-source tools.
+              </p>
+            </div>
+            ${isOwner ? `<button onclick="navigateTo('dashboard', 'projects')" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold bg-indigo-600 text-white hover:bg-indigo-700 self-start"><i data-lucide="plus" class="w-4 h-4"></i><span>Add / Edit Projects</span></button>` : ''}
+          </div>
+
+          <div class="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-4">
+            <div class="flex flex-wrap gap-2">
+              ${PROJECT_CATEGORIES.map((cat) => `
+                <button onclick="setProjectCategory('${cat}')" class="px-3.5 py-2 rounded-xl text-xs font-semibold transition-all ${
+                  state.projectCategoryFilter === cat
+                    ? 'bg-indigo-600 text-white shadow-sm'
+                    : 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-indigo-500'
+                }">
+                  ${escapeHtml(cat)}
+                </button>
+              `).join('')}
+            </div>
+
+            <div class="relative w-full md:w-72">
+              <i data-lucide="search" class="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400"></i>
+              <input
+                id="project-search-input"
+                type="text"
+                value="${escapeHtml(state.projectSearchQuery)}"
+                oninput="updateProjectSearch(this.value)"
+                placeholder="Search JavaScript, Figma, API..."
+                class="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm focus:outline-none focus:border-indigo-500"
+              />
+            </div>
+          </div>
+
+          ${filtered.length === 0
+            ? `<div class="p-14 rounded-3xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-center space-y-3">
+                <i data-lucide="folder-git-2" class="w-10 h-10 mx-auto text-indigo-500 opacity-70"></i>
+                <h3 class="font-bold text-lg">No matching projects found</h3>
+                <p class="text-sm text-slate-500">Try clearing your search filter or selecting "All" categories.</p>
+              </div>`
+            : `<div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                ${filtered.map((project) => `
+                  <div class="group rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900/90 overflow-hidden shadow-sm hover:shadow-xl transition-all flex flex-col">
+                    ${project.thumbnailUrl
+                      ? `<img src="${project.thumbnailUrl}" alt="${escapeHtml(project.title)}" class="h-48 w-full object-cover" />`
+                      : `<div class="h-48 w-full bg-gradient-to-br ${project.accentGradient || 'from-slate-900 via-indigo-900 to-purple-800'} p-6 flex flex-col justify-between text-white">
+                          <div class="flex items-center justify-between">
+                            <span class="text-xs font-semibold px-2.5 py-1 rounded-lg bg-white/15 backdrop-blur-sm">${escapeHtml(project.category)}</span>
+                            ${project.featured ? `<span class="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-md bg-amber-400/20 text-amber-200"><i data-lucide="star" class="w-3 h-3"></i> Featured</span>` : ''}
+                          </div>
+                          <i data-lucide="code-2" class="w-9 h-9 opacity-80"></i>
+                        </div>`
+                    }
+                    <div class="p-6 flex-1 flex flex-col justify-between space-y-5">
+                      <div>
+                        <h3 class="font-bold text-lg">${escapeHtml(project.title)}</h3>
+                        <p class="text-sm mt-2 line-clamp-3 text-slate-600 dark:text-slate-400">${escapeHtml(project.description)}</p>
+                      </div>
+                      <div class="space-y-4">
+                        <div class="flex flex-wrap gap-1.5">
+                          ${project.technologies.map((tech) => `<span class="text-xs px-2.5 py-1 rounded-lg font-medium bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300">${escapeHtml(tech)}</span>`).join('')}
+                        </div>
+                        <div class="flex items-center justify-between pt-3 border-t border-slate-200/60 dark:border-slate-800">
+                          <div class="flex items-center gap-3 text-xs font-semibold">
+                            ${project.githubUrl ? `<a href="${escapeHtml(project.githubUrl)}" target="_blank" rel="noreferrer" class="inline-flex items-center gap-1 hover:text-indigo-500"><i data-lucide="github" class="w-3.5 h-3.5"></i> Code</a>` : ''}
+                            ${project.liveUrl ? `<a href="${escapeHtml(project.liveUrl)}" target="_blank" rel="noreferrer" class="inline-flex items-center gap-1 text-indigo-600 dark:text-indigo-400 hover:underline"><i data-lucide="external-link" class="w-3.5 h-3.5"></i> Live</a>` : ''}
+                          </div>
+                          <button onclick="openProjectModal('${project.id}')" class="text-xs font-semibold px-3 py-1.5 rounded-lg bg-indigo-500/10 text-indigo-600 dark:text-indigo-300 hover:bg-indigo-600 hover:text-white transition-colors">
+                            Details
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                `).join('')}
+              </div>`
+          }
+        </div>
+      `;
+    }
+
+    function renderExperiencePage() {
+      const ownerId = getPortfolioOwnerId();
+      const experience = db.experience.filter((e) => e.userId === ownerId);
+      const education = db.education.filter((e) => e.userId === ownerId);
+      const certifications = db.certifications.filter((c) => c.userId === ownerId);
+
+      return `
+        <div class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-12 space-y-14">
+          <div>
+            <span class="text-xs font-bold uppercase tracking-wider text-indigo-600 dark:text-indigo-400">Career &amp; Milestones</span>
+            <h1 class="text-3xl sm:text-4xl font-extrabold mt-1">Experience &amp; Achievements</h1>
+            <p class="mt-2 text-sm sm:text-base text-slate-600 dark:text-slate-400">
+              Internships, freelance engagements, community leadership, academic journey, and honors.
+            </p>
+          </div>
+
+          <div class="space-y-6">
+            <h2 class="text-xl font-bold flex items-center gap-2">
+              <i data-lucide="briefcase" class="w-5 h-5 text-indigo-600"></i>
+              <span>Work, Freelance &amp; Volunteer Experience</span>
+            </h2>
+            <div class="relative border-l-2 border-indigo-500/30 ml-3 pl-7 space-y-8">
+              ${experience.map((item) => `
+                <div class="relative">
+                  <span class="absolute -left-[37px] top-1.5 w-4 h-4 rounded-full bg-indigo-600 ring-4 ring-indigo-500/20"></span>
+                  <div class="p-6 rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900/90 shadow-sm space-y-2">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                      <span class="text-xs font-bold px-2.5 py-1 rounded-lg bg-indigo-500/10 text-indigo-600 dark:text-indigo-300">${escapeHtml(item.type)}</span>
+                      <span class="text-xs font-medium flex items-center gap-1 text-slate-500"><i data-lucide="calendar" class="w-3.5 h-3.5"></i> ${escapeHtml(item.duration)}</span>
+                    </div>
+                    <h3 class="text-lg font-bold pt-1">${escapeHtml(item.role)}</h3>
+                    <div class="text-sm font-semibold text-purple-600 dark:text-purple-400">${escapeHtml(item.organization)} • <span class="text-slate-500 dark:text-slate-400">${escapeHtml(item.location)}</span></div>
+                    <p class="text-sm leading-relaxed pt-1 text-slate-600 dark:text-slate-400">${escapeHtml(item.description)}</p>
+                  </div>
+                </div>
+              `).join('')}
+            </div>
+          </div>
+
+          <div class="space-y-6">
+            <h2 class="text-xl font-bold flex items-center gap-2">
+              <i data-lucide="graduation-cap" class="w-5 h-5 text-purple-600"></i>
+              <span>Education</span>
+            </h2>
+            <div class="relative border-l-2 border-purple-500/30 ml-3 pl-7 space-y-6">
+              ${education.map((edu) => `
+                <div class="relative">
+                  <span class="absolute -left-[37px] top-1.5 w-4 h-4 rounded-full bg-purple-600 ring-4 ring-purple-500/20"></span>
+                  <div class="p-6 rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900/90 shadow-sm space-y-1.5">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                      <h3 class="font-bold text-lg">${escapeHtml(edu.institution)}</h3>
+                      <span class="text-xs font-semibold text-slate-500">${escapeHtml(edu.duration)}</span>
+                    </div>
+                    <div class="text-sm font-semibold text-indigo-600 dark:text-indigo-400">${escapeHtml(edu.degree)}</div>
+                    <div class="text-xs font-bold">${escapeHtml(edu.grade)}</div>
+                    <p class="text-sm pt-1 text-slate-600 dark:text-slate-400">${escapeHtml(edu.description)}</p>
+                  </div>
+                </div>
+              `).join('')}
+            </div>
+          </div>
+
+          <div class="space-y-6">
+            <h2 class="text-xl font-bold flex items-center gap-2">
+              <i data-lucide="award" class="w-5 h-5 text-amber-500"></i>
+              <span>Certifications &amp; Awards</span>
+            </h2>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
+              ${certifications.map((cert) => `
+                <div class="p-5 rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900/90 flex items-start justify-between gap-4">
+                  <div class="space-y-1">
+                    <span class="text-[11px] font-bold uppercase tracking-wider text-amber-600 dark:text-amber-400">${escapeHtml(cert.type)}</span>
+                    <h3 class="font-bold text-base">${escapeHtml(cert.title)}</h3>
+                    <p class="text-xs text-slate-500 dark:text-slate-400">${escapeHtml(cert.issuer)} • ${escapeHtml(cert.date)}</p>
+                  </div>
+                  ${cert.credentialUrl ? `<a href="${escapeHtml(cert.credentialUrl)}" target="_blank" rel="noreferrer" class="p-2 rounded-xl bg-indigo-500/10 text-indigo-600 dark:text-indigo-300 hover:bg-indigo-600 hover:text-white transition-colors"><i data-lucide="external-link" class="w-4 h-4"></i></a>` : ''}
+                </div>
+              `).join('')}
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderResumePage() {
+      const profile = getActiveProfile();
+      const ownerId = getPortfolioOwnerId();
+      const isOwner = state.currentUserId === ownerId;
+      const skills = db.skills.filter((s) => s.userId === ownerId);
+      const projects = db.projects.filter((p) => p.userId === ownerId);
+      const education = db.education.filter((e) => e.userId === ownerId);
+      const experience = db.experience.filter((e) => e.userId === ownerId);
+      const certifications = db.certifications.filter((c) => c.userId === ownerId);
+
+      return `
+        <div class="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-12 space-y-8">
+          <div class="flex flex-wrap items-center justify-between gap-4">
+            <div>
+              <span class="text-xs font-bold uppercase tracking-wider text-indigo-600 dark:text-indigo-400">Curriculum Vitae</span>
+              <h1 class="text-3xl font-extrabold mt-1">Interactive Resume</h1>
+            </div>
+            <div class="flex flex-wrap items-center gap-3">
+              ${isOwner ? `<button onclick="navigateTo('dashboard', 'resume')" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900"><i data-lucide="pencil" class="w-4 h-4"></i><span>Update Resume</span></button>` : ''}
+              <button onclick="handleDownloadResume()" class="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-semibold bg-gradient-to-r from-indigo-600 to-purple-600 text-white shadow-md hover:opacity-95">
+                <i data-lucide="download" class="w-4 h-4"></i>
+                <span>${profile?.resume?.customPdfName ? 'Download Uploaded PDF' : 'Download / Print PDF'}</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="rounded-3xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900/90 p-8 sm:p-12 shadow-lg space-y-8">
+            <div class="border-b border-slate-200 dark:border-slate-800 pb-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div>
+                <h2 class="text-3xl font-extrabold">${escapeHtml(profile?.fullName)}</h2>
+                <p class="text-indigo-600 dark:text-indigo-400 font-semibold mt-1">${escapeHtml(profile?.headline)}</p>
+              </div>
+              <div class="text-xs sm:text-sm space-y-1 sm:text-right text-slate-600 dark:text-slate-400">
+                <div>${escapeHtml(profile?.email)}</div>
+                ${profile?.phone ? `<div>${escapeHtml(profile.phone)}</div>` : ''}
+                <div>${escapeHtml(profile?.location)}</div>
+              </div>
+            </div>
+
+            <div class="space-y-2">
+              <h3 class="text-xs font-extrabold uppercase tracking-widest text-indigo-600 dark:text-indigo-400">Professional Summary</h3>
+              <p class="text-sm leading-relaxed text-slate-600 dark:text-slate-400">${escapeHtml(profile?.resume?.summary || profile?.shortIntro)}</p>
+            </div>
+
+            <div class="space-y-4">
+              <h3 class="text-xs font-extrabold uppercase tracking-widest text-indigo-600 dark:text-indigo-400">Experience</h3>
+              <div class="space-y-5">
+                ${experience.map((exp) => `
+                  <div class="space-y-1">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                      <div class="font-bold text-base">${escapeHtml(exp.role)} <span class="text-purple-600 dark:text-purple-400">@ ${escapeHtml(exp.organization)}</span></div>
+                      <span class="text-xs font-semibold text-slate-500">${escapeHtml(exp.duration)}</span>
+                    </div>
+                    <p class="text-sm text-slate-600 dark:text-slate-400">${escapeHtml(exp.description)}</p>
+                  </div>
+                `).join('')}
+              </div>
+            </div>
+
+            <div class="space-y-4">
+              <h3 class="text-xs font-extrabold uppercase tracking-widest text-indigo-600 dark:text-indigo-400">Key Projects</h3>
+              <div class="space-y-4">
+                ${projects.slice(0, 4).map((proj) => `
+                  <div class="space-y-1">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                      <span class="font-bold text-sm">${escapeHtml(proj.title)}</span>
+                      <span class="text-xs text-slate-500">${proj.technologies.map(escapeHtml).join(' • ')}</span>
+                    </div>
+                    <p class="text-sm text-slate-600 dark:text-slate-400">${escapeHtml(proj.description)}</p>
+                  </div>
+                `).join('')}
+              </div>
+            </div>
+
+            <div class="space-y-3">
+              <h3 class="text-xs font-extrabold uppercase tracking-widest text-indigo-600 dark:text-indigo-400">Education</h3>
+              ${education.map((edu) => `
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <div class="font-bold text-sm">${escapeHtml(edu.institution)}</div>
+                    <div class="text-xs text-slate-500 dark:text-slate-400">${escapeHtml(edu.degree)} — ${escapeHtml(edu.grade)}</div>
+                  </div>
+                  <span class="text-xs font-semibold text-slate-500">${escapeHtml(edu.duration)}</span>
+                </div>
+              `).join('')}
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-6 pt-2">
+              <div class="space-y-2">
+                <h3 class="text-xs font-extrabold uppercase tracking-widest text-indigo-600 dark:text-indigo-400">Skills</h3>
+                <div class="flex flex-wrap gap-1.5">
+                  ${skills.map((s) => `<span class="text-xs px-2.5 py-1 rounded-lg bg-indigo-500/10 text-indigo-600 dark:text-indigo-300 font-medium">${escapeHtml(s.name)}</span>`).join('')}
+                </div>
+              </div>
+              <div class="space-y-2">
+                <h3 class="text-xs font-extrabold uppercase tracking-widest text-indigo-600 dark:text-indigo-400">Certifications &amp; Honors</h3>
+                <ul class="text-xs space-y-1.5 text-slate-600 dark:text-slate-400">
+                  ${certifications.map((c) => `<li><strong class="text-slate-800 dark:text-slate-200">${escapeHtml(c.title)}</strong> — ${escapeHtml(c.issuer)} (${escapeHtml(c.date)})</li>`).join('')}
+                </ul>
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function handleContactSubmit(e) {
+      e.preventDefault();
+      const honeypot = document.getElementById('contact-honeypot').value;
+      if (honeypot) {
+        showToast('Spam protection triggered.', 'error');
+        return;
+      }
+      if (Date.now() - state.lastContactTimestamp < 5000) {
+        showToast('Please wait a few seconds before sending another message.', 'error');
+        return;
+      }
+
+      const fullName = document.getElementById('contact-name').value.trim();
+      const email = document.getElementById('contact-email').value.trim();
+      const subject = document.getElementById('contact-subject').value.trim();
+      const message = document.getElementById('contact-message').value.trim();
+
+      if (fullName.length < 2) {
+        showToast('Please enter your full name (at least 2 characters).', 'error');
+        return;
+      }
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+        showToast('Please enter a valid email address.', 'error');
+        return;
+      }
+      if (subject.length < 3) {
+        showToast('Please enter a subject.', 'error');
+        return;
+      }
+      if (message.length < 15) {
+        showToast('Message must be at least 15 characters long.', 'error');
+        return;
+      }
+
+      db.messages.unshift({
+        id: `msg_${Date.now()}`,
+        recipientUserId: getPortfolioOwnerId(),
+        fullName,
+        email,
+        subject,
+        message,
+        read: false,
+        createdAt: new Date().toISOString()
+      });
+      saveDb();
+      state.lastContactTimestamp = Date.now();
+      state.contactSubmitted = true;
+      showToast('Message delivered directly to the portfolio inbox!', 'success');
+      renderApp();
+    }
+
+    function renderContactPage() {
+      const profile = getActiveProfile();
+      return `
+        <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
+          <div class="grid grid-cols-1 lg:grid-cols-5 gap-10">
+            <div class="lg:col-span-2 space-y-6">
+              <div>
+                <span class="text-xs font-bold uppercase tracking-wider text-indigo-600 dark:text-indigo-400">Let’s Collaborate</span>
+                <h1 class="text-3xl sm:text-4xl font-extrabold mt-1">Get in Touch</h1>
+                <p class="mt-3 text-sm leading-relaxed text-slate-600 dark:text-slate-400">
+                  Have an internship opportunity, freelance project, or collaboration idea? Send a message directly to my SkillFolio inbox.
+                </p>
+              </div>
+
+              <div class="p-6 rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900/90 space-y-4">
+                <div class="flex items-center gap-3">
+                  <div class="w-10 h-10 rounded-xl bg-indigo-500/10 text-indigo-600 flex items-center justify-center">
+                    <i data-lucide="mail" class="w-5 h-5"></i>
+                  </div>
+                  <div>
+                    <div class="text-xs text-slate-500">Direct Email</div>
+                    <div class="text-sm font-semibold">${escapeHtml(profile?.email)}</div>
+                  </div>
+                </div>
+                ${profile?.phone ? `
+                  <div class="flex items-center gap-3">
+                    <div class="w-10 h-10 rounded-xl bg-purple-500/10 text-purple-600 flex items-center justify-center">
+                      <i data-lucide="phone" class="w-5 h-5"></i>
+                    </div>
+                    <div>
+                      <div class="text-xs text-slate-500">Phone</div>
+                      <div class="text-sm font-semibold">${escapeHtml(profile.phone)}</div>
+                    </div>
+                  </div>` : ''}
+                <div class="flex items-center gap-3">
+                  <div class="w-10 h-10 rounded-xl bg-emerald-500/10 text-emerald-600 flex items-center justify-center">
+                    <i data-lucide="map-pin" class="w-5 h-5"></i>
+                  </div>
+                  <div>
+                    <div class="text-xs text-slate-500">Location</div>
+                    <div class="text-sm font-semibold">${escapeHtml(profile?.location)}</div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="lg:col-span-3 p-7 sm:p-9 rounded-3xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900/90 shadow-sm">
+              ${state.contactSubmitted
+                ? `<div class="py-12 text-center space-y-4">
+                    <div class="w-14 h-14 mx-auto rounded-2xl bg-emerald-500/15 text-emerald-500 flex items-center justify-center">
+                      <i data-lucide="check-circle-2" class="w-8 h-8"></i>
+                    </div>
+                    <h2 class="text-2xl font-bold">Message Sent Successfully!</h2>
+                    <p class="text-sm max-w-md mx-auto text-slate-600 dark:text-slate-400">
+                      Thank you for reaching out. Your message has been stored in the portfolio dashboard inbox.
+                    </p>
+                    <button onclick="state.contactSubmitted = false; renderApp();" class="px-5 py-2.5 rounded-xl text-sm font-semibold bg-indigo-600 text-white hover:bg-indigo-700">
+                      Send Another Message
+                    </button>
+                  </div>`
+                : `<form onsubmit="handleContactSubmit(event)" class="space-y-5" novalidate>
+                    <input id="contact-honeypot" type="text" tabindex="-1" autocomplete="off" class="hidden" aria-hidden="true" />
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-5">
+                      <div>
+                        <label class="block text-xs font-bold uppercase tracking-wider mb-1.5">Full Name *</label>
+                        <input id="contact-name" type="text" required placeholder="Priya Nair" class="w-full px-4 py-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm focus:outline-none focus:border-indigo-500" />
+                      </div>
+                      <div>
+                        <label class="block text-xs font-bold uppercase tracking-wider mb-1.5">Email Address *</label>
+                        <input id="contact-email" type="email" required placeholder="priya@company.com" class="w-full px-4 py-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm focus:outline-none focus:border-indigo-500" />
+                      </div>
+                    </div>
+                    <div>
+                      <label class="block text-xs font-bold uppercase tracking-wider mb-1.5">Subject *</label>
+                      <input id="contact-subject" type="text" required placeholder="Internship Inquiry / Freelance Web Project" class="w-full px-4 py-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm focus:outline-none focus:border-indigo-500" />
+                    </div>
+                    <div>
+                      <label class="block text-xs font-bold uppercase tracking-wider mb-1.5">Message *</label>
+                      <textarea id="contact-message" rows="5" required placeholder="Tell me about your team, project scope, or timeline..." class="w-full px-4 py-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm focus:outline-none focus:border-indigo-500"></textarea>
+                    </div>
+                    <div class="flex flex-wrap items-center justify-between gap-3 pt-1">
+                      <span class="inline-flex items-center gap-1.5 text-xs text-slate-500">
+                        <i data-lucide="shield-check" class="w-4 h-4 text-emerald-500"></i> Protected by anti-spam validation
+                      </span>
+                      <button type="submit" class="inline-flex items-center gap-2 px-6 py-3 rounded-xl text-sm font-semibold bg-gradient-to-r from-indigo-600 to-purple-600 text-white shadow-md hover:opacity-95">
+                        <i data-lucide="send" class="w-4 h-4"></i>
+                        <span>Send Message</span>
+                      </button>
+                    </div>
+                  </form>`
+              }
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    // =========================================================================
+    // 8. AUTHENTICATION VIEW RENDERER
+    // =========================================================================
+    function renderAuthPage() {
+      const m = state.authMode;
+      return `
+        <div class="max-w-md mx-auto px-4 py-16">
+          <div class="p-8 rounded-3xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900/90 shadow-xl space-y-6">
+            <div class="text-center space-y-2">
+              <div class="w-12 h-12 mx-auto rounded-2xl bg-gradient-to-br from-indigo-600 to-purple-600 text-white flex items-center justify-center shadow-md">
+                <i data-lucide="sparkles" class="w-6 h-6"></i>
+              </div>
+              <h1 class="text-2xl font-extrabold">
+                ${m === 'login' ? 'Sign in to SkillFolio' : m === 'register' ? 'Create Your Portfolio' : m === 'forgot' ? 'Recover Password' : 'Set New Password'}
+              </h1>
+              <p class="text-xs text-slate-500 dark:text-slate-400">
+                ${m === 'login' ? 'Manage your projects, skills, resume, and public portfolio.' : 'Launch your personal developer & designer identity.'}
+              </p>
+            </div>
+
+            ${(m === 'login' || m === 'register') ? `
+              <button type="button" onclick="handleDemoLogin()" class="w-full py-3 px-4 rounded-xl text-sm font-semibold bg-indigo-500/10 text-indigo-600 dark:text-indigo-300 border border-indigo-500/30 hover:bg-indigo-600 hover:text-white transition-all flex items-center justify-center gap-2">
+                <i data-lucide="shield-check" class="w-4 h-4"></i>
+                <span>1-Click Demo Creator Login (Aarav Mehta)</span>
+              </button>
+            ` : ''}
+
+            ${m === 'login' ? `
+              <form onsubmit="handleLoginSubmit(event)" class="space-y-4">
+                <div>
+                  <label class="block text-xs font-bold uppercase mb-1">Email</label>
+                  <input id="auth-email" type="email" required placeholder="aarav@skillfolio.dev" class="w-full px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm focus:outline-none focus:border-indigo-500" />
+                </div>
+                <div>
+                  <div class="flex items-center justify-between mb-1">
+                    <label class="text-xs font-bold uppercase">Password</label>
+                    <button type="button" onclick="setAuthMode('forgot')" class="text-xs text-indigo-500 hover:underline">Forgot password?</button>
+                  </div>
+                  <input id="auth-password" type="password" required placeholder="••••••••" class="w-full px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm focus:outline-none focus:border-indigo-500" />
+                </div>
+                <button type="submit" class="w-full py-3 rounded-xl text-sm font-semibold bg-gradient-to-r from-indigo-600 to-purple-600 text-white shadow-md hover:opacity-95">
+                  Sign In
+                </button>
+              </form>
+            ` : m === 'register' ? `
+              <form onsubmit="handleRegisterSubmit(event)" class="space-y-4">
+                <div>
+                  <label class="block text-xs font-bold uppercase mb-1">Full Name</label>
+                  <input id="reg-name" type="text" required placeholder="Ananya Verma" class="w-full px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm focus:outline-none focus:border-indigo-500" />
+                </div>
+                <div>
+                  <label class="block text-xs font-bold uppercase mb-1">Email</label>
+                  <input id="reg-email" type="email" required placeholder="ananya@university.edu" class="w-full px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm focus:outline-none focus:border-indigo-500" />
+                </div>
+                <div>
+                  <label class="block text-xs font-bold uppercase mb-1">Password (min 6 chars)</label>
+                  <input id="reg-password" type="password" required placeholder="Create strong password" class="w-full px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm focus:outline-none focus:border-indigo-500" />
+                </div>
+                <button type="submit" class="w-full py-3 rounded-xl text-sm font-semibold bg-gradient-to-r from-indigo-600 to-purple-600 text-white shadow-md hover:opacity-95">
+                  Create Account &amp; Launch Portfolio
+                </button>
+              </form>
+            ` : m === 'forgot' ? `
+              <form onsubmit="handleForgotSubmit(event)" class="space-y-4">
+                <div>
+                  <label class="block text-xs font-bold uppercase mb-1">Registered Email</label>
+                  <input id="forgot-email" type="email" required placeholder="aarav@skillfolio.dev" class="w-full px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm focus:outline-none focus:border-indigo-500" />
+                </div>
+                <button type="submit" class="w-full py-3 rounded-xl text-sm font-semibold bg-indigo-600 text-white hover:bg-indigo-700">
+                  Send Reset Code
+                </button>
+              </form>
+            ` : `
+              <form onsubmit="handleResetSubmit(event)" class="space-y-4">
+                ${state.generatedResetToken ? `<div class="p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-xs text-amber-600 dark:text-amber-300">Simulated Email — Your 6-digit verification code is: <strong>${escapeHtml(state.generatedResetToken)}</strong></div>` : ''}
+                <div>
+                  <label class="block text-xs font-bold uppercase mb-1">Verification Code</label>
+                  <input id="reset-code" type="text" required placeholder="6-digit code" class="w-full px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm focus:outline-none focus:border-indigo-500" />
+                </div>
+                <div>
+                  <label class="block text-xs font-bold uppercase mb-1">New Password</label>
+                  <input id="reset-new-password" type="password" required placeholder="Min 6 characters" class="w-full px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm focus:outline-none focus:border-indigo-500" />
+                </div>
+                <button type="submit" class="w-full py-3 rounded-xl text-sm font-semibold bg-emerald-600 text-white hover:bg-emerald-700">
+                  Reset Password
+                </button>
+              </form>
+            `}
+
+            <div class="text-center text-xs pt-2 border-t border-slate-200 dark:border-slate-800">
+              ${m === 'login'
+                ? `<span>New to SkillFolio? <button onclick="setAuthMode('register')" class="text-indigo-500 font-bold hover:underline">Create free account</button></span>`
+                : `<span>Already have an account? <button onclick="setAuthMode('login')" class="text-indigo-500 font-bold hover:underline">Sign in</button></span>`
+              }
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    // =========================================================================
+    // 9. ADMIN DASHBOARD ACTIONS & RENDERER
+    // =========================================================================
+    function setDashboardTab(tab) {
+      state.dashboardTab = tab;
+      state.editingProjectId = null;
+      state.editingSkillId = null;
+      state.tempAvatarDataUrl = null;
+      state.tempProjectThumbUrl = null;
+      renderApp();
+    }
+
+    // Profile Save & Avatar Upload
+    function handleAvatarFileChange(input) {
+      const file = input.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        state.tempAvatarDataUrl = reader.result;
+        showToast('Photo ready — click Save Profile Changes to apply.', 'info');
+        renderApp();
+      };
+      reader.readAsDataURL(file);
+    }
+
+    function handleSaveProfile(e) {
+      e.preventDefault();
+      const userId = state.currentUserId;
+      const existing = db.profiles[userId];
+      const interestsRaw = document.getElementById('prof-interests').value;
+      const interests = interestsRaw.split(',').map((s) => s.trim()).filter(Boolean);
+
+      db.profiles[userId] = {
+        ...existing,
+        fullName: document.getElementById('prof-name').value.trim() || existing.fullName,
+        availability: document.getElementById('prof-availability').value.trim(),
+        headline: document.getElementById('prof-headline').value.trim(),
+        shortIntro: document.getElementById('prof-intro').value.trim(),
+        aboutStory: document.getElementById('prof-story').value.trim(),
+        careerGoals: document.getElementById('prof-goals').value.trim(),
+        interests,
+        email: document.getElementById('prof-email').value.trim(),
+        phone: document.getElementById('prof-phone').value.trim(),
+        location: document.getElementById('prof-location').value.trim(),
+        avatarUrl: state.tempAvatarDataUrl !== null ? state.tempAvatarDataUrl : existing.avatarUrl,
+        socialLinks: {
+          github: document.getElementById('prof-github').value.trim(),
+          linkedin: document.getElementById('prof-linkedin').value.trim(),
+          twitter: document.getElementById('prof-twitter').value.trim(),
+          website: document.getElementById('prof-website').value.trim()
+        }
+      };
+      state.tempAvatarDataUrl = null;
+      saveDb();
+      showToast('Profile & social links saved!', 'success');
+      renderApp();
+    }
+
+    // Project CRUD
+    function handleProjectThumbChange(input) {
+      const file = input.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        state.tempProjectThumbUrl = reader.result;
+        showToast('Project thumbnail selected.', 'info');
+      };
+      reader.readAsDataURL(file);
+    }
+
+    function handleSaveProject(e) {
+      e.preventDefault();
+      const title = document.getElementById('prj-title').value.trim();
+      const category = document.getElementById('prj-category').value;
+      const description = document.getElementById('prj-desc').value.trim();
+      const techRaw = document.getElementById('prj-tech').value;
+      const githubUrl = document.getElementById('prj-github').value.trim();
+      const liveUrl = document.getElementById('prj-live').value.trim();
+      const featured = document.getElementById('prj-featured').checked;
+
+      if (!title || !description) {
+        showToast('Project title and description are required.', 'error');
+        return;
+      }
+      const technologies = techRaw.split(',').map((t) => t.trim()).filter(Boolean);
+
+      if (state.editingProjectId) {
+        const idx = db.projects.findIndex((p) => p.id === state.editingProjectId);
+        if (idx !== -1) {
+          db.projects[idx] = {
+            ...db.projects[idx],
+            title,
+            category,
+            description,
+            technologies: technologies.length ? technologies : ['HTML5', 'Tailwind CSS'],
+            githubUrl,
+            liveUrl,
+            featured,
+            thumbnailUrl: state.tempProjectThumbUrl || db.projects[idx].thumbnailUrl
+          };
+        }
+        showToast('Project updated!', 'success');
+      } else {
+        db.projects.unshift({
+          id: `prj_${Date.now()}`,
+          userId: state.currentUserId,
+          title,
+          category,
+          description,
+          technologies: technologies.length ? technologies : ['HTML5', 'Tailwind CSS'],
+          githubUrl,
+          liveUrl,
+          featured,
+          thumbnailUrl: state.tempProjectThumbUrl || '',
+          accentGradient: 'from-slate-900 via-indigo-900 to-purple-800',
+          createdAt: new Date().toISOString()
+        });
+        showToast('New project published!', 'success');
+      }
+
+      state.editingProjectId = null;
+      state.tempProjectThumbUrl = null;
+      saveDb();
+      renderApp();
+    }
+
+    function deleteProject(id) {
+      db.projects = db.projects.filter((p) => p.id !== id);
+      state.confirmDeleteProjectId = null;
+      saveDb();
+      showToast('Project deleted.', 'info');
+      renderApp();
+    }
+
+    // Skill CRUD
+    function handleSaveSkill(e) {
+      e.preventDefault();
+      const name = document.getElementById('sk-name').value.trim();
+      const category = document.getElementById('sk-cat').value;
+      const level = Number(document.getElementById('sk-level').value);
+      if (!name) return;
+
+      if (state.editingSkillId) {
+        const sk = db.skills.find((s) => s.id === state.editingSkillId);
+        if (sk) {
+          sk.name = name;
+          sk.category = category;
+          sk.level = level;
+        }
+        showToast('Skill updated!', 'success');
+      } else {
+        db.skills.unshift({
+          id: `sk_${Date.now()}`,
+          userId: state.currentUserId,
+          name,
+          category,
+          level
+        });
+        showToast('Skill added!', 'success');
+      }
+      state.editingSkillId = null;
+      saveDb();
+      renderApp();
+    }
+
+    function deleteSkill(id) {
+      db.skills = db.skills.filter((s) => s.id !== id);
+      saveDb();
+      showToast('Skill removed.', 'info');
+      renderApp();
+    }
+
+    // Experience CRUD
+    function handleAddExperience(e) {
+      e.preventDefault();
+      db.experience.unshift({
+        id: `exp_${Date.now()}`,
+        userId: state.currentUserId,
+        role: document.getElementById('exp-role').value.trim(),
+        organization: document.getElementById('exp-org').value.trim(),
+        type: document.getElementById('exp-type').value,
+        duration: document.getElementById('exp-duration').value.trim(),
+        location: document.getElementById('exp-loc').value.trim() || 'Remote',
+        description: document.getElementById('exp-desc').value.trim()
+      });
+      saveDb();
+      showToast('Experience entry added!', 'success');
+      renderApp();
+    }
+
+    function deleteExperience(id) {
+      db.experience = db.experience.filter((x) => x.id !== id);
+      saveDb();
+      showToast('Experience removed.', 'info');
+      renderApp();
+    }
+
+    // Education CRUD
+    function handleAddEducation(e) {
+      e.preventDefault();
+      db.education.unshift({
+        id: `edu_${Date.now()}`,
+        userId: state.currentUserId,
+        institution: document.getElementById('edu-inst').value.trim(),
+        degree: document.getElementById('edu-deg').value.trim(),
+        duration: document.getElementById('edu-dur').value.trim(),
+        grade: document.getElementById('edu-grade').value.trim(),
+        description: document.getElementById('edu-desc').value.trim()
+      });
+      saveDb();
+      showToast('Education added!', 'success');
+      renderApp();
+    }
+
+    function deleteEducation(id) {
+      db.education = db.education.filter((x) => x.id !== id);
+      saveDb();
+      showToast('Education removed.', 'info');
+      renderApp();
+    }
+
+    // Certifications CRUD
+    function handleAddCert(e) {
+      e.preventDefault();
+      db.certifications.unshift({
+        id: `cert_${Date.now()}`,
+        userId: state.currentUserId,
+        title: document.getElementById('cert-title').value.trim(),
+        issuer: document.getElementById('cert-issuer').value.trim(),
+        date: document.getElementById('cert-date').value.trim(),
+        type: document.getElementById('cert-type').value,
+        credentialUrl: document.getElementById('cert-url').value.trim()
+      });
+      saveDb();
+      showToast('Certification / Award added!', 'success');
+      renderApp();
+    }
+
+    function deleteCert(id) {
+      db.certifications = db.certifications.filter((x) => x.id !== id);
+      saveDb();
+      showToast('Record removed.', 'info');
+      renderApp();
+    }
+
+    // Resume Upload & Save
+    function handleResumePdfChange(input) {
+      const file = input.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        state.tempResumePdfName = file.name;
+        state.tempResumePdfUrl = reader.result;
+        showToast(`Selected PDF: ${file.name}`, 'info');
+        renderApp();
+      };
+      reader.readAsDataURL(file);
+    }
+
+    function handleSaveResume() {
+      const prof = db.profiles[state.currentUserId];
+      prof.resume = {
+        summary: document.getElementById('res-summary').value.trim(),
+        customPdfName: state.tempResumePdfName !== null ? state.tempResumePdfName : prof.resume.customPdfName,
+        customPdfDataUrl: state.tempResumePdfUrl !== null ? state.tempResumePdfUrl : prof.resume.customPdfDataUrl,
+        updatedAt: new Date().toISOString()
+      };
+      state.tempResumePdfName = null;
+      state.tempResumePdfUrl = null;
+      saveDb();
+      showToast('Resume settings updated!', 'success');
+      renderApp();
+    }
+
+    function clearCustomResumePdf() {
+      const prof = db.profiles[state.currentUserId];
+      prof.resume.customPdfName = '';
+      prof.resume.customPdfDataUrl = '';
+      state.tempResumePdfName = null;
+      state.tempResumePdfUrl = null;
+      saveDb();
+      showToast('Reverted to auto-generated resume.', 'info');
+      renderApp();
+    }
+
+    // Messages Inbox Actions
+    function toggleMessageRead(id) {
+      const msg = db.messages.find((m) => m.id === id);
+      if (msg) msg.read = !msg.read;
+      saveDb();
+      renderApp();
+    }
+
+    function deleteMessage(id) {
+      db.messages = db.messages.filter((m) => m.id !== id);
+      saveDb();
+      showToast('Message deleted.', 'info');
+      renderApp();
+    }
+
+    // Portfolio Settings
+    function togglePublishStatus() {
+      const prof = db.profiles[state.currentUserId];
+      prof.isPublished = !prof.isPublished;
+      saveDb();
+      showToast(prof.isPublished ? 'Portfolio is now LIVE!' : 'Portfolio switched to Private Draft.', 'info');
+      renderApp();
+    }
+
+    function resetSeedDatabase() {
+      db = createSeedDatabase();
+      state.currentUserId = 'usr_demo_001';
+      localStorage.setItem(SESSION_KEY, 'usr_demo_001');
+      saveDb();
+      showToast('Workspace reset to default SkillFolio seed data.', 'info');
+      renderApp();
+    }
+
+    function renderDashboard() {
+      const currentUser = getCurrentUser();
+      const userId = currentUser.id;
+      const profile = db.profiles[userId];
+      const projects = db.projects.filter((p) => p.userId === userId);
+      const skills = db.skills.filter((s) => s.userId === userId);
+      const education = db.education.filter((e) => e.userId === userId);
+      const experience = db.experience.filter((e) => e.userId === userId);
+      const certifications = db.certifications.filter((c) => c.userId === userId);
+      const messages = db.messages.filter((m) => m.recipientUserId === userId);
+      const unreadCount = messages.filter((m) => !m.read).length;
+
+      const sidebarItems = [
+        { id: 'overview', label: 'Overview', icon: 'layout-dashboard' },
+        { id: 'profile', label: 'Edit Profile', icon: 'user' },
+        { id: 'projects', label: 'Manage Projects', icon: 'folder-git-2' },
+        { id: 'skills', label: 'Manage Skills', icon: 'code-2' },
+        { id: 'experience', label: 'Experience', icon: 'briefcase' },
+        { id: 'education', label: 'Education', icon: 'graduation-cap' },
+        { id: 'certifications', label: 'Certifications', icon: 'award' },
+        { id: 'resume', label: 'Resume Manager', icon: 'file-text' },
+        { id: 'messages', label: 'Contact Messages', icon: 'message-square', badge: unreadCount },
+        { id: 'settings', label: 'Portfolio Settings', icon: 'settings' }
+      ];
+
+      let completeness = 20;
+      if (profile?.headline) completeness += 15;
+      if (profile?.aboutStory) completeness += 15;
+      if (projects.length > 0) completeness += 20;
+      if (skills.length >= 3) completeness += 15;
+      if (experience.length > 0 || education.length > 0) completeness += 15;
+
+      let tabContent = '';
+
+      if (state.dashboardTab === 'overview') {
+        tabContent = `
+          <div class="space-y-6">
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+              <div class="p-5 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900">
+                <div class="text-xs font-semibold text-slate-500">Total Projects</div>
+                <div class="text-3xl font-extrabold mt-1 text-indigo-600 dark:text-indigo-400">${projects.length}</div>
+              </div>
+              <div class="p-5 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900">
+                <div class="text-xs font-semibold text-slate-500">Skills Listed</div>
+                <div class="text-3xl font-extrabold mt-1 text-purple-600 dark:text-purple-400">${skills.length}</div>
+              </div>
+              <div class="p-5 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900">
+                <div class="text-xs font-semibold text-slate-500">Inbox Messages</div>
+                <div class="text-3xl font-extrabold mt-1 text-emerald-600 dark:text-emerald-400">${messages.length}</div>
+              </div>
+              <div class="p-5 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900">
+                <div class="text-xs font-semibold text-slate-500">Profile Strength</div>
+                <div class="text-3xl font-extrabold mt-1">${Math.min(100, completeness)}%</div>
+              </div>
+            </div>
+
+            <div class="p-6 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 space-y-4">
+              <div class="flex items-center justify-between">
+                <h2 class="font-bold text-lg">Quick Management Actions</h2>
+                <span class="text-xs font-semibold text-indigo-500">Ready for Recruiters</span>
+              </div>
+              <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <button onclick="setDashboardTab('projects')" class="p-4 rounded-xl border border-indigo-500/20 bg-indigo-500/5 hover:bg-indigo-500/10 text-left space-y-1">
+                  <i data-lucide="folder-git-2" class="w-5 h-5 text-indigo-600"></i>
+                  <div class="font-bold text-sm">+ Add New Project</div>
+                  <div class="text-xs text-slate-500">Showcase a recent build or case study</div>
+                </button>
+                <button onclick="setDashboardTab('skills')" class="p-4 rounded-xl border border-purple-500/20 bg-purple-500/5 hover:bg-purple-500/10 text-left space-y-1">
+                  <i data-lucide="code-2" class="w-5 h-5 text-purple-600"></i>
+                  <div class="font-bold text-sm">+ Add New Skill</div>
+                  <div class="text-xs text-slate-500">Update your proficiency matrix</div>
+                </button>
+                <button onclick="setDashboardTab('messages')" class="p-4 rounded-xl border border-emerald-500/20 bg-emerald-500/5 hover:bg-emerald-500/10 text-left space-y-1">
+                  <i data-lucide="message-square" class="w-5 h-5 text-emerald-600"></i>
+                  <div class="font-bold text-sm">Check Recruiter Inbox</div>
+                  <div class="text-xs text-slate-500">${unreadCount} unread message(s)</div>
+                </button>
+              </div>
+            </div>
+          </div>
+        `;
+      } else if (state.dashboardTab === 'profile') {
+        const previewProfile = { ...profile, avatarUrl: state.tempAvatarDataUrl !== null ? state.tempAvatarDataUrl : profile.avatarUrl };
+        tabContent = `
+          <form onsubmit="handleSaveProfile(event)" class="p-6 sm:p-8 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 space-y-6">
+            <div class="flex flex-wrap items-center gap-5">
+              ${renderAvatarHtml(previewProfile, 'md')}
+              <div class="space-y-2">
+                <label class="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold bg-indigo-600 text-white cursor-pointer hover:bg-indigo-700">
+                  <i data-lucide="upload" class="w-4 h-4"></i>
+                  <span>Upload Profile Photo</span>
+                  <input type="file" accept="image/*" onchange="handleAvatarFileChange(this)" class="hidden" />
+                </label>
+                ${previewProfile.avatarUrl ? `<button type="button" onclick="state.tempAvatarDataUrl = ''; renderApp();" class="ml-2 text-xs text-rose-500 hover:underline">Remove Photo</button>` : ''}
+                <p class="text-xs text-slate-500">Supports JPG, PNG, WebP.</p>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label class="block text-xs font-bold uppercase mb-1">Full Name</label>
+                <input id="prof-name" type="text" required value="${escapeHtml(profile.fullName)}" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm" />
+              </div>
+              <div>
+                <label class="block text-xs font-bold uppercase mb-1">Availability Badge</label>
+                <input id="prof-availability" type="text" value="${escapeHtml(profile.availability)}" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm" />
+              </div>
+            </div>
+
+            <div>
+              <label class="block text-xs font-bold uppercase mb-1">Professional Headline</label>
+              <input id="prof-headline" type="text" required value="${escapeHtml(profile.headline)}" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm" />
+            </div>
+
+            <div>
+              <label class="block text-xs font-bold uppercase mb-1">Hero Short Introduction</label>
+              <textarea id="prof-intro" rows="2" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm">${escapeHtml(profile.shortIntro)}</textarea>
+            </div>
+
+            <div>
+              <label class="block text-xs font-bold uppercase mb-1">About Me Full Story</label>
+              <textarea id="prof-story" rows="4" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm">${escapeHtml(profile.aboutStory)}</textarea>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label class="block text-xs font-bold uppercase mb-1">Career Goals</label>
+                <textarea id="prof-goals" rows="2" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm">${escapeHtml(profile.careerGoals)}</textarea>
+              </div>
+              <div>
+                <label class="block text-xs font-bold uppercase mb-1">Interests (comma separated)</label>
+                <textarea id="prof-interests" rows="2" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm">${escapeHtml((profile.interests || []).join(', '))}</textarea>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <div>
+                <label class="block text-xs font-bold uppercase mb-1">Public Email</label>
+                <input id="prof-email" type="email" value="${escapeHtml(profile.email)}" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm" />
+              </div>
+              <div>
+                <label class="block text-xs font-bold uppercase mb-1">Phone</label>
+                <input id="prof-phone" type="text" value="${escapeHtml(profile.phone)}" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm" />
+              </div>
+              <div>
+                <label class="block text-xs font-bold uppercase mb-1">Location</label>
+                <input id="prof-location" type="text" value="${escapeHtml(profile.location)}" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm" />
+              </div>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label class="block text-xs font-bold uppercase mb-1">GitHub URL</label>
+                <input id="prof-github" type="url" value="${escapeHtml(profile.socialLinks?.github || '')}" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm" />
+              </div>
+              <div>
+                <label class="block text-xs font-bold uppercase mb-1">LinkedIn URL</label>
+                <input id="prof-linkedin" type="url" value="${escapeHtml(profile.socialLinks?.linkedin || '')}" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm" />
+              </div>
+              <div>
+                <label class="block text-xs font-bold uppercase mb-1">Twitter / X URL</label>
+                <input id="prof-twitter" type="url" value="${escapeHtml(profile.socialLinks?.twitter || '')}" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm" />
+              </div>
+              <div>
+                <label class="block text-xs font-bold uppercase mb-1">Personal Website</label>
+                <input id="prof-website" type="url" value="${escapeHtml(profile.socialLinks?.website || '')}" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm" />
+              </div>
+            </div>
+
+            <button type="submit" class="px-6 py-3 rounded-xl text-sm font-semibold bg-gradient-to-r from-indigo-600 to-purple-600 text-white shadow-md hover:opacity-95">
+              Save Profile Changes
+            </button>
+          </form>
+        `;
+      } else if (state.dashboardTab === 'projects') {
+        const editP = state.editingProjectId ? projects.find((p) => p.id === state.editingProjectId) : null;
+        tabContent = `
+          <div class="space-y-6">
+            <div class="p-6 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 space-y-4">
+              <div class="flex items-center justify-between">
+                <h2 class="font-bold text-lg">${editP ? 'Edit Project' : 'Add New Project'}</h2>
+                ${editP ? `<button onclick="state.editingProjectId = null; renderApp();" class="text-xs text-slate-400 hover:underline">Cancel Edit</button>` : ''}
+              </div>
+              <form onsubmit="handleSaveProject(event)" class="space-y-4">
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div>
+                    <label class="block text-xs font-bold uppercase mb-1">Project Title *</label>
+                    <input id="prj-title" type="text" required value="${escapeHtml(editP?.title || '')}" placeholder="e.g. TaskFlow AI Planner" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm" />
+                  </div>
+                  <div>
+                    <label class="block text-xs font-bold uppercase mb-1">Category</label>
+                    <select id="prj-category" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm">
+                      ${PROJECT_CATEGORIES.filter((c) => c !== 'All').map((c) => `<option value="${c}" ${editP?.category === c ? 'selected' : ''}>${c}</option>`).join('')}
+                    </select>
+                  </div>
+                </div>
+                <div>
+                  <label class="block text-xs font-bold uppercase mb-1">Description *</label>
+                  <textarea id="prj-desc" rows="3" required placeholder="Describe the problem solved, architecture, and impact..." class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm">${escapeHtml(editP?.description || '')}</textarea>
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                  <div>
+                    <label class="block text-xs font-bold uppercase mb-1">Tech Stack (comma separated)</label>
+                    <input id="prj-tech" type="text" value="${escapeHtml(editP ? editP.technologies.join(', ') : '')}" placeholder="HTML5, JavaScript, Node.js" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm" />
+                  </div>
+                  <div>
+                    <label class="block text-xs font-bold uppercase mb-1">GitHub URL</label>
+                    <input id="prj-github" type="url" value="${escapeHtml(editP?.githubUrl || '')}" placeholder="https://github.com/..." class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm" />
+                  </div>
+                  <div>
+                    <label class="block text-xs font-bold uppercase mb-1">Live Demo URL</label>
+                    <input id="prj-live" type="url" value="${escapeHtml(editP?.liveUrl || '')}" placeholder="https://..." class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm" />
+                  </div>
+                </div>
+                <div class="flex flex-wrap items-center justify-between gap-4 pt-1">
+                  <div class="flex items-center gap-4">
+                    <label class="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-semibold border border-indigo-500/30 text-indigo-600 dark:text-indigo-300 cursor-pointer">
+                      <i data-lucide="upload" class="w-3.5 h-3.5"></i>
+                      <span>Upload Thumbnail</span>
+                      <input type="file" accept="image/*" onchange="handleProjectThumbChange(this)" class="hidden" />
+                    </label>
+                    <label class="inline-flex items-center gap-2 text-xs font-semibold cursor-pointer">
+                      <input id="prj-featured" type="checkbox" ${editP ? (editP.featured ? 'checked' : '') : 'checked'} class="rounded text-indigo-600" />
+                      <span>Feature on Home Page</span>
+                    </label>
+                  </div>
+                  <button type="submit" class="px-5 py-2.5 rounded-xl text-sm font-semibold bg-indigo-600 text-white hover:bg-indigo-700">
+                    ${editP ? 'Update Project' : 'Add Project'}
+                  </button>
+                </div>
+              </form>
+            </div>
+
+            <div class="space-y-3">
+              ${projects.map((p) => `
+                <div class="p-5 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                  <div>
+                    <div class="flex items-center gap-2">
+                      <h3 class="font-bold text-base">${escapeHtml(p.title)}</h3>
+                      <span class="text-[11px] px-2 py-0.5 rounded-md bg-indigo-500/10 text-indigo-600 dark:text-indigo-300 font-semibold">${escapeHtml(p.category)}</span>
+                    </div>
+                    <p class="text-xs mt-1 line-clamp-2 text-slate-500 dark:text-slate-400">${escapeHtml(p.description)}</p>
+                  </div>
+                  <div class="flex items-center gap-2 shrink-0">
+                    <button onclick="state.editingProjectId = '${p.id}'; renderApp();" class="p-2 rounded-xl bg-indigo-500/10 text-indigo-600 dark:text-indigo-300 hover:bg-indigo-600 hover:text-white" title="Edit">
+                      <i data-lucide="pencil" class="w-4 h-4"></i>
+                    </button>
+                    ${state.confirmDeleteProjectId === p.id
+                      ? `<button onclick="deleteProject('${p.id}')" class="px-2.5 py-1.5 rounded-lg bg-rose-600 text-white text-xs font-semibold">Confirm</button>
+                         <button onclick="state.confirmDeleteProjectId = null; renderApp();" class="px-2 py-1.5 rounded-lg text-xs text-slate-400">Cancel</button>`
+                      : `<button onclick="state.confirmDeleteProjectId = '${p.id}'; renderApp();" class="p-2 rounded-xl bg-rose-500/10 text-rose-600 hover:bg-rose-600 hover:text-white" title="Delete"><i data-lucide="trash-2" class="w-4 h-4"></i></button>`
+                    }
+                  </div>
+                </div>
+              `).join('')}
+            </div>
+          </div>
+        `;
+      } else if (state.dashboardTab === 'skills') {
+        const editS = state.editingSkillId ? skills.find((s) => s.id === state.editingSkillId) : null;
+        tabContent = `
+          <div class="space-y-6">
+            <form onsubmit="handleSaveSkill(event)" class="p-6 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 space-y-4">
+              <h2 class="font-bold text-lg">${editS ? 'Edit Skill' : 'Add Skill'}</h2>
+              <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                <div>
+                  <label class="block text-xs font-bold uppercase mb-1">Skill Name</label>
+                  <input id="sk-name" type="text" required value="${escapeHtml(editS?.name || '')}" placeholder="e.g. GraphQL, Figma, Public Speaking" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm" />
+                </div>
+                <div>
+                  <label class="block text-xs font-bold uppercase mb-1">Category</label>
+                  <select id="sk-cat" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm">
+                    ${SKILL_CATEGORIES.map((c) => `<option value="${c}" ${editS?.category === c ? 'selected' : ''}>${c}</option>`).join('')}
+                  </select>
+                </div>
+                <div>
+                  <label class="block text-xs font-bold uppercase mb-1">Proficiency (<span id="sk-level-val">${editS?.level || 85}</span>%)</label>
+                  <input id="sk-level" type="range" min="20" max="100" value="${editS?.level || 85}" oninput="document.getElementById('sk-level-val').textContent = this.value" class="w-full accent-indigo-600 mt-2" />
+                </div>
+              </div>
+              <div class="flex gap-2">
+                <button type="submit" class="px-5 py-2.5 rounded-xl text-sm font-semibold bg-indigo-600 text-white hover:bg-indigo-700">
+                  ${editS ? 'Update Skill' : 'Add Skill'}
+                </button>
+                ${editS ? `<button type="button" onclick="state.editingSkillId = null; renderApp();" class="px-4 py-2.5 rounded-xl text-xs text-slate-400">Cancel</button>` : ''}
+              </div>
+            </form>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              ${skills.map((s) => `
+                <div class="p-4 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 flex items-center justify-between gap-3">
+                  <div>
+                    <div class="font-bold text-sm">${escapeHtml(s.name)} <span class="text-indigo-500">(${s.level}%)</span></div>
+                    <div class="text-xs text-slate-400">${escapeHtml(s.category)}</div>
+                  </div>
+                  <div class="flex items-center gap-1.5">
+                    <button onclick="state.editingSkillId = '${s.id}'; renderApp();" class="p-2 rounded-lg bg-indigo-500/10 text-indigo-500 hover:bg-indigo-600 hover:text-white">
+                      <i data-lucide="pencil" class="w-3.5 h-3.5"></i>
+                    </button>
+                    <button onclick="deleteSkill('${s.id}')" class="p-2 rounded-lg bg-rose-500/10 text-rose-500 hover:bg-rose-600 hover:text-white">
+                      <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                    </button>
+                  </div>
+                </div>
+              `).join('')}
+            </div>
+          </div>
+        `;
+      } else if (state.dashboardTab === 'experience') {
+        tabContent = `
+          <div class="space-y-6">
+            <form onsubmit="handleAddExperience(event)" class="p-6 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 space-y-4">
+              <h2 class="font-bold text-lg">Add Experience / Freelance / Volunteer Role</h2>
+              <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                <input id="exp-role" type="text" required placeholder="Role (e.g. UI/UX Intern)" class="px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm" />
+                <input id="exp-org" type="text" required placeholder="Organization / Client" class="px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm" />
+                <select id="exp-type" class="px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm">
+                  ${EXPERIENCE_TYPES.map((t) => `<option value="${t}">${t}</option>`).join('')}
+                </select>
+              </div>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <input id="exp-duration" type="text" required placeholder="Duration (e.g. Jun 2026 – Aug 2026)" class="px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm" />
+                <input id="exp-loc" type="text" placeholder="Location (e.g. Remote)" class="px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm" />
+              </div>
+              <textarea id="exp-desc" rows="2" required placeholder="Key responsibilities and achievements..." class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm"></textarea>
+              <button type="submit" class="px-5 py-2.5 rounded-xl text-sm font-semibold bg-indigo-600 text-white">Add Experience</button>
+            </form>
+
+            <div class="space-y-3">
+              ${experience.map((exp) => `
+                <div class="p-5 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 flex items-start justify-between gap-4">
+                  <div>
+                    <div class="font-bold">${escapeHtml(exp.role)} — <span class="text-indigo-500">${escapeHtml(exp.organization)}</span></div>
+                    <div class="text-xs text-slate-500">${escapeHtml(exp.type)} • ${escapeHtml(exp.duration)} • ${escapeHtml(exp.location)}</div>
+                    <p class="text-xs mt-1.5 text-slate-600 dark:text-slate-400">${escapeHtml(exp.description)}</p>
+                  </div>
+                  <button onclick="deleteExperience('${exp.id}')" class="p-2 rounded-lg bg-rose-500/10 text-rose-500 hover:bg-rose-600 hover:text-white">
+                    <i data-lucide="trash-2" class="w-4 h-4"></i>
+                  </button>
+                </div>
+              `).join('')}
+            </div>
+          </div>
+        `;
+      } else if (state.dashboardTab === 'education') {
+        tabContent = `
+          <div class="space-y-6">
+            <form onsubmit="handleAddEducation(event)" class="p-6 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 space-y-4">
+              <h2 class="font-bold text-lg">Add Education</h2>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <input id="edu-inst" type="text" required placeholder="University / School Name" class="px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm" />
+                <input id="edu-deg" type="text" required placeholder="Degree / Program" class="px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm" />
+                <input id="edu-dur" type="text" required placeholder="Duration (e.g. 2023 – 2027)" class="px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm" />
+                <input id="edu-grade" type="text" placeholder="GPA / Percentage" class="px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm" />
+              </div>
+              <textarea id="edu-desc" rows="2" placeholder="Coursework, honors, or societies..." class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm"></textarea>
+              <button type="submit" class="px-5 py-2.5 rounded-xl text-sm font-semibold bg-indigo-600 text-white">Add Education</button>
+            </form>
+
+            <div class="space-y-3">
+              ${education.map((edu) => `
+                <div class="p-5 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 flex items-start justify-between gap-4">
+                  <div>
+                    <div class="font-bold">${escapeHtml(edu.institution)}</div>
+                    <div class="text-xs font-semibold text-indigo-500">${escapeHtml(edu.degree)} • ${escapeHtml(edu.duration)} (${escapeHtml(edu.grade)})</div>
+                    <p class="text-xs mt-1 text-slate-600 dark:text-slate-400">${escapeHtml(edu.description)}</p>
+                  </div>
+                  <button onclick="deleteEducation('${edu.id}')" class="p-2 rounded-lg bg-rose-500/10 text-rose-500 hover:bg-rose-600 hover:text-white">
+                    <i data-lucide="trash-2" class="w-4 h-4"></i>
+                  </button>
+                </div>
+              `).join('')}
+            </div>
+          </div>
+        `;
+      } else if (state.dashboardTab === 'certifications') {
+        tabContent = `
+          <div class="space-y-6">
+            <form onsubmit="handleAddCert(event)" class="p-6 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 space-y-4">
+              <h2 class="font-bold text-lg">Add Certification or Award</h2>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <input id="cert-title" type="text" required placeholder="Title (e.g. AWS Cloud Practitioner)" class="px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm" />
+                <input id="cert-issuer" type="text" required placeholder="Issuer (e.g. Amazon / Coursera)" class="px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm" />
+                <input id="cert-date" type="text" required placeholder="Date (e.g. Oct 2026)" class="px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm" />
+                <select id="cert-type" class="px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm">
+                  <option value="Certification">Certification</option>
+                  <option value="Award">Award / Honor</option>
+                </select>
+              </div>
+              <input id="cert-url" type="url" placeholder="Credential Verification URL (optional)" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm" />
+              <button type="submit" class="px-5 py-2.5 rounded-xl text-sm font-semibold bg-indigo-600 text-white">Add Record</button>
+            </form>
+
+            <div class="space-y-3">
+              ${certifications.map((c) => `
+                <div class="p-5 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 flex items-center justify-between gap-4">
+                  <div>
+                    <div class="font-bold text-sm">${escapeHtml(c.title)} <span class="text-[11px] px-2 py-0.5 rounded bg-purple-500/10 text-purple-500">${escapeHtml(c.type)}</span></div>
+                    <div class="text-xs text-slate-500">${escapeHtml(c.issuer)} • ${escapeHtml(c.date)}</div>
+                  </div>
+                  <button onclick="deleteCert('${c.id}')" class="p-2 rounded-lg bg-rose-500/10 text-rose-500 hover:bg-rose-600 hover:text-white">
+                    <i data-lucide="trash-2" class="w-4 h-4"></i>
+                  </button>
+                </div>
+              `).join('')}
+            </div>
+          </div>
+        `;
+      } else if (state.dashboardTab === 'resume') {
+        const pdfName = state.tempResumePdfName !== null ? state.tempResumePdfName : profile?.resume?.customPdfName;
+        tabContent = `
+          <div class="p-6 sm:p-8 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 space-y-6">
+            <div>
+              <h2 class="font-bold text-lg">Resume Summary &amp; PDF Upload</h2>
+              <p class="text-xs mt-1 text-slate-500">Customize your executive summary for the auto-generated interactive resume, or upload your own custom PDF file.</p>
+            </div>
+
+            <div>
+              <label class="block text-xs font-bold uppercase mb-1.5">Resume Executive Summary</label>
+              <textarea id="res-summary" rows="4" class="w-full px-4 py-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm">${escapeHtml(profile?.resume?.summary || '')}</textarea>
+            </div>
+
+            <div class="p-5 rounded-2xl border border-dashed border-indigo-500/40 space-y-3">
+              <div class="font-semibold text-sm">Custom PDF Resume (Optional Override)</div>
+              <p class="text-xs text-slate-500">
+                ${pdfName ? `Selected PDF: <strong>${escapeHtml(pdfName)}</strong>` : 'No custom PDF uploaded. Visitors will download the auto-formatted SkillFolio PDF.'}
+              </p>
+              <div class="flex flex-wrap items-center gap-3">
+                <label class="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold bg-indigo-600 text-white cursor-pointer hover:bg-indigo-700">
+                  <i data-lucide="upload" class="w-4 h-4"></i>
+                  <span>Upload PDF Resume</span>
+                  <input type="file" accept="application/pdf" onchange="handleResumePdfChange(this)" class="hidden" />
+                </label>
+                ${pdfName ? `<button type="button" onclick="clearCustomResumePdf()" class="text-xs text-rose-500 hover:underline">Revert to Auto-Generated Resume</button>` : ''}
+              </div>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-3">
+              <button onclick="handleSaveResume()" class="px-6 py-2.5 rounded-xl text-sm font-semibold bg-gradient-to-r from-indigo-600 to-purple-600 text-white">
+                Save Resume Settings
+              </button>
+              <button type="button" onclick="handleDownloadResume()" class="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-semibold border border-slate-200 dark:border-slate-700">
+                <i data-lucide="download" class="w-4 h-4"></i>
+                <span>Test Download</span>
+              </button>
+            </div>
+          </div>
+        `;
+      } else if (state.dashboardTab === 'messages') {
+        tabContent = `
+          <div class="space-y-4">
+            ${messages.length === 0
+              ? `<div class="p-12 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-center space-y-2">
+                  <i data-lucide="message-square" class="w-9 h-9 mx-auto text-indigo-500 opacity-70"></i>
+                  <h3 class="font-bold">Inbox is Empty</h3>
+                  <p class="text-xs text-slate-500">Messages submitted via your public Contact page will appear here immediately.</p>
+                </div>`
+              : messages.map((msg) => `
+                  <div class="p-6 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 space-y-3 ${!msg.read ? 'ring-2 ring-indigo-500/40' : ''}">
+                    <div class="flex flex-wrap items-start justify-between gap-2">
+                      <div>
+                        <div class="flex items-center gap-2">
+                          <span class="font-bold text-base">${escapeHtml(msg.subject)}</span>
+                          ${!msg.read ? `<span class="px-2 py-0.5 text-[10px] font-bold rounded-full bg-indigo-600 text-white">NEW</span>` : ''}
+                        </div>
+                        <div class="text-xs mt-0.5 text-slate-500">
+                          From <strong>${escapeHtml(msg.fullName)}</strong> (${escapeHtml(msg.email)}) • ${new Date(msg.createdAt).toLocaleDateString()}
+                        </div>
+                      </div>
+                      <div class="flex items-center gap-2">
+                        <button onclick="toggleMessageRead('${msg.id}')" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-indigo-500/10 text-indigo-600 dark:text-indigo-300">
+                          ${msg.read ? 'Mark Unread' : 'Mark Read'}
+                        </button>
+                        <a href="mailto:${escapeHtml(msg.email)}?subject=Re: ${encodeURIComponent(msg.subject)}" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-500/10 text-emerald-600 dark:text-emerald-300">
+                          Reply
+                        </a>
+                        <button onclick="deleteMessage('${msg.id}')" class="p-1.5 rounded-lg bg-rose-500/10 text-rose-500 hover:bg-rose-600 hover:text-white">
+                          <i data-lucide="trash-2" class="w-4 h-4"></i>
+                        </button>
+                      </div>
+                    </div>
+                    <p class="text-sm leading-relaxed text-slate-600 dark:text-slate-400">${escapeHtml(msg.message)}</p>
+                  </div>
+                `).join('')
+            }
+          </div>
+        `;
+      } else if (state.dashboardTab === 'settings') {
+        const shareUrl = `https://skillfolio.dev/u/${profile?.slug || 'creator'}`;
+        tabContent = `
+          <div class="space-y-6">
+            <div class="p-6 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div>
+                <h3 class="font-bold text-lg">Portfolio Visibility Status</h3>
+                <p class="text-xs mt-1 text-slate-500">Control whether recruiters and public visitors can view your SkillFolio online.</p>
+              </div>
+              <button onclick="togglePublishStatus()" class="px-5 py-2.5 rounded-xl text-sm font-semibold text-white ${profile?.isPublished ? 'bg-amber-600 hover:bg-amber-700' : 'bg-emerald-600 hover:bg-emerald-700'}">
+                ${profile?.isPublished ? 'Unpublish (Switch to Draft)' : 'Publish Portfolio Live'}
+              </button>
+            </div>
+
+            <div class="p-6 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 space-y-3">
+              <h3 class="font-bold text-lg">Shareable Public Portfolio Link</h3>
+              <div class="flex items-center gap-2">
+                <input type="text" readonly value="${escapeHtml(shareUrl)}" class="flex-1 px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-950 text-sm" />
+                <button onclick="copyToClipboard('${escapeHtml(shareUrl)}', 'Portfolio URL copied!')" class="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl text-sm font-semibold bg-indigo-600 text-white">
+                  <i data-lucide="copy" class="w-4 h-4"></i>
+                  <span>Copy</span>
+                </button>
+              </div>
+            </div>
+
+            <div class="p-6 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div>
+                <h3 class="font-bold text-lg">Reset Workspace Seed Data</h3>
+                <p class="text-xs mt-1 text-slate-500">Restore the initial sample projects, skills, and experience entries.</p>
+              </div>
+              <button onclick="resetSeedDatabase()" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold border border-rose-500/40 text-rose-500 hover:bg-rose-500/10">
+                <i data-lucide="refresh-cw" class="w-4 h-4"></i>
+                <span>Reset Demo Data</span>
+              </button>
+            </div>
+          </div>
+        `;
+      }
+
+      const activeLabel = sidebarItems.find((i) => i.id === state.dashboardTab)?.label || 'Overview';
+
+      return `
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+          <div class="flex flex-col lg:flex-row gap-8">
+            <aside class="lg:w-64 shrink-0 space-y-2">
+              <div class="p-4 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 mb-3">
+                <div class="text-xs font-bold uppercase tracking-wider text-indigo-500">Creator Workspace</div>
+                <div class="font-bold text-sm mt-0.5 truncate">${escapeHtml(profile?.fullName)}</div>
+                <div class="flex items-center gap-2 mt-2">
+                  <span class="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-full ${
+                    profile?.isPublished ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400' : 'bg-amber-500/15 text-amber-600 dark:text-amber-400'
+                  }">
+                    <span class="w-1.5 h-1.5 rounded-full bg-current"></span>
+                    ${profile?.isPublished ? 'Published Live' : 'Draft Mode'}
+                  </span>
+                </div>
+              </div>
+
+              <div class="flex lg:flex-col gap-1.5 overflow-x-auto pb-2 lg:pb-0">
+                ${sidebarItems.map((item) => {
+                  const active = state.dashboardTab === item.id;
+                  return `
+                    <button onclick="setDashboardTab('${item.id}')" class="flex items-center justify-between gap-2.5 px-3.5 py-2.5 rounded-xl text-sm font-medium whitespace-nowrap transition-all ${
+                      active
+                        ? 'bg-gradient-to-r from-indigo-600 to-purple-600 text-white shadow-sm'
+                        : 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-indigo-500'
+                    }">
+                      <span class="flex items-center gap-2.5">
+                        <i data-lucide="${item.icon}" class="w-4 h-4 shrink-0"></i>
+                        <span>${item.label}</span>
+                      </span>
+                      ${item.badge > 0 ? `<span class="px-2 py-0.5 text-[10px] font-bold rounded-full bg-rose-500 text-white">${item.badge}</span>` : ''}
+                    </button>
+                  `;
+                }).join('')}
+              </div>
+            </aside>
+
+            <div class="flex-1 min-w-0 space-y-6">
+              <div class="p-5 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 flex flex-wrap items-center justify-between gap-4">
+                <div>
+                  <h1 class="text-xl sm:text-2xl font-extrabold">${activeLabel}</h1>
+                  <p class="text-xs text-slate-500">All changes persist automatically to your portfolio database.</p>
+                </div>
+                <button onclick="navigateTo('home')" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold bg-slate-900 dark:bg-indigo-600 text-white hover:opacity-95">
+                  <i data-lucide="eye" class="w-4 h-4"></i>
+                  <span>Preview Live Portfolio</span>
+                </button>
+              </div>
+              ${tabContent}
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    // =========================================================================
+    // 10. MAIN APPLICATION RENDER ORCHESTRATOR
+    // =========================================================================
+    function renderApp() {
+      renderNavigation();
+      const root = document.getElementById('app-root');
+      const profile = getActiveProfile();
+      const ownerId = getPortfolioOwnerId();
+      const isPrivateToVisitor = !profile?.isPublished && state.currentUserId !== ownerId;
+
+      if (state.activeRoute === 'auth') {
+        root.innerHTML = renderAuthPage();
+      } else if (state.activeRoute === 'dashboard' && getCurrentUser()) {
+        root.innerHTML = renderDashboard();
+      } else if (isPrivateToVisitor) {
+        root.innerHTML = `
+          <div class="max-w-xl mx-auto px-4 py-24 text-center">
+            <div class="p-8 rounded-3xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-xl">
+              <div class="w-14 h-14 mx-auto rounded-2xl bg-indigo-500/10 text-indigo-500 flex items-center justify-center mb-4">
+                <i data-lucide="lock" class="w-7 h-7"></i>
+              </div>
+              <h1 class="text-2xl font-bold mb-2">Portfolio Temporarily Private</h1>
+              <p class="text-slate-500 text-sm mb-6">The owner of this SkillFolio is currently updating their work and has set the public page to draft mode.</p>
+              <button onclick="navigateTo('auth')" class="px-5 py-2.5 rounded-xl bg-indigo-600 text-white text-sm font-semibold hover:bg-indigo-700">Owner Sign In</button>
+            </div>
+          </div>
+        `;
+      } else {
+        switch (state.activeRoute) {
+          case 'about':
+            root.innerHTML = renderAboutPage();
+            break;
+          case 'skills':
+            root.innerHTML = renderSkillsPage();
+            break;
+          case 'projects':
+            root.innerHTML = renderProjectsPage();
+            break;
+          case 'experience':
+            root.innerHTML = renderExperiencePage();
+            break;
+          case 'resume':
+            root.innerHTML = renderResumePage();
+            break;
+          case 'contact':
+            root.innerHTML = renderContactPage();
+            break;
+          case 'home':
+          default:
+            root.innerHTML = renderHomePage();
+            break;
+        }
+      }
+
+      lucide.createIcons();
+    }
+
+    // Boot application on window load
+    window.addEventListener('DOMContentLoaded', () => {
+      initTheme();
+      renderApp();
+    });
+  </script>
+</body>
+</html>
